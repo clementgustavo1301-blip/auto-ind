@@ -1,5 +1,6 @@
 import { Lead } from '../types';
 import { isLikelyMobilePhone } from './phone';
+import { computeAdaptiveGustavoScore, getAILearningState } from './aiLearning';
 
 /**
  * Mapeia categorias comuns de busca (PT-BR) para tags do OpenStreetMap.
@@ -134,26 +135,47 @@ const categoryMap: Record<string, { key: string; value: string }[]> = {
   'lava rapido':  [{ key: 'amenity', value: 'car_wash' }],
   'funeraria':    [{ key: 'shop', value: 'funeral_directors' }],
 
-  // ===== ESCRITÓRIOS & SERVIÇOS PROFISSIONAIS =====
+  // ===== ESCRITÓRIOS & SERVIÇOS PROFISSIONAIS (GUSTAVO) =====
   'marketing':    [{ key: 'office', value: 'marketing' }, { key: 'office', value: 'advertising_agency' }, { key: 'office', value: 'company' }],
   'agencia':      [{ key: 'office', value: 'advertising_agency' }, { key: 'office', value: 'marketing' }, { key: 'office', value: 'company' }],
   'escritorio':   [{ key: 'office', value: 'company' }, { key: 'office', value: 'yes' }],
   'advogado':     [{ key: 'office', value: 'lawyer' }],
   'advogados':    [{ key: 'office', value: 'lawyer' }],
+  'advocacia':    [{ key: 'office', value: 'lawyer' }],
+  'escritorio de advocacia': [{ key: 'office', value: 'lawyer' }],
+  'clinica medica e odontologica': [{ key: 'amenity', value: 'clinic' }, { key: 'amenity', value: 'dentist' }, { key: 'amenity', value: 'doctors' }],
+  'clinica odontologica': [{ key: 'amenity', value: 'dentist' }, { key: 'amenity', value: 'clinic' }],
+  'clinica medica': [{ key: 'amenity', value: 'clinic' }, { key: 'amenity', value: 'doctors' }],
   'imobiliaria':  [{ key: 'office', value: 'estate_agent' }, { key: 'shop', value: 'estate_agent' }],
   'imobiliarias': [{ key: 'office', value: 'estate_agent' }, { key: 'shop', value: 'estate_agent' }],
+  'imobiliaria e construtora': [{ key: 'office', value: 'estate_agent' }, { key: 'office', value: 'construction_company' }, { key: 'office', value: 'company' }],
+  'construtora':  [{ key: 'office', value: 'construction_company' }, { key: 'office', value: 'company' }],
   'contabilidade':[{ key: 'office', value: 'accountant' }],
+  'contabilidade e consultoria': [{ key: 'office', value: 'accountant' }, { key: 'office', value: 'consulting' }],
   'contador':     [{ key: 'office', value: 'accountant' }],
   'seguros':      [{ key: 'office', value: 'insurance' }],
   'seguradora':   [{ key: 'office', value: 'insurance' }],
   'coworking':    [{ key: 'amenity', value: 'coworking_space' }, { key: 'office', value: 'coworking' }],
   'consultoria':  [{ key: 'office', value: 'consulting' }, { key: 'office', value: 'company' }],
+  'consultoria empresarial': [{ key: 'office', value: 'consulting' }, { key: 'office', value: 'company' }],
   'ti':           [{ key: 'office', value: 'it' }, { key: 'office', value: 'company' }],
   'tecnologia':   [{ key: 'office', value: 'it' }, { key: 'office', value: 'company' }],
   'arquiteto':    [{ key: 'office', value: 'architect' }],
+  'arquitetura':  [{ key: 'office', value: 'architect' }],
+  'arquitetura e engenharia': [{ key: 'office', value: 'architect' }, { key: 'office', value: 'engineer' }],
   'engenharia':   [{ key: 'office', value: 'engineer' }],
   'despachante':  [{ key: 'office', value: 'company' }],
   'cartorio':     [{ key: 'office', value: 'notary' }, { key: 'amenity', value: 'courthouse' }],
+
+  // ===== INDÚSTRIAS & SAL (SÉRGIO) =====
+  'industria':    [{ key: 'man_made', value: 'works' }, { key: 'office', value: 'company' }],
+  'industria e distribuidora': [{ key: 'man_made', value: 'works' }, { key: 'shop', value: 'wholesale' }, { key: 'office', value: 'company' }],
+  'tratamento de agua': [{ key: 'man_made', value: 'water_works' }, { key: 'man_made', value: 'wastewater_plant' }],
+  'laticinios':   [{ key: 'craft', value: 'dairy' }, { key: 'man_made', value: 'works' }],
+  'industria quimica': [{ key: 'man_made', value: 'works' }],
+  'frigorifico':  [{ key: 'man_made', value: 'works' }],
+  'textil':       [{ key: 'man_made', value: 'works' }],
+  'curtume':      [{ key: 'man_made', value: 'works' }],
 
   // ===== FINANCEIRO =====
   'banco':        [{ key: 'amenity', value: 'bank' }],
@@ -372,10 +394,12 @@ export async function scrapeLeads(category: string, city: string, country: strin
   const withContact = leads.filter((l: Lead) => l.whatsapp || l.instagram);
   const withoutContact = leads.filter((l: Lead) => !l.whatsapp && !l.instagram);
 
-  // Ordena cada grupo: sem site primeiro
+  const learningState = await getAILearningState().catch(() => undefined);
+
+  // Ordena cada grupo pelo Score Adaptativo de Oportunidade
   const sortByOpportunity = (a: Lead, b: Lead) => {
-    const scoreA = (!a.website ? 10 : 0) + (a.whatsapp ? 3 : 0) + (a.instagram ? 1 : 0);
-    const scoreB = (!b.website ? 10 : 0) + (b.whatsapp ? 3 : 0) + (b.instagram ? 1 : 0);
+    const scoreA = computeAdaptiveGustavoScore(a, learningState);
+    const scoreB = computeAdaptiveGustavoScore(b, learningState);
     return scoreB - scoreA;
   };
 

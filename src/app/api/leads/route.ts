@@ -1,18 +1,19 @@
 import { NextResponse } from 'next/server';
 import { scrapeLeads } from '@/lib/scraper';
 import { scrapeSerpAPI } from '@/lib/outscraper';
-import { Lead } from '@/types';
-
+import { AILearningState, Lead } from '@/types';
 import { filterLeadsWithWhatsApp } from '@/lib/phone';
+import {
+  computeAdaptiveGustavoScore,
+  expandSmartSearchQuery,
+  getAILearningState,
+  recordMiningOutcome
+} from '@/lib/aiLearning';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 const LEADS_PER_BATCH = 100;
-
-function opportunityScore(lead: Lead) {
-  return (!lead.website ? 10 : 0) + (lead.whatsapp ? 3 : 0) + (lead.instagram ? 1 : 0);
-}
 
 function shuffle<T>(items: T[]) {
   const shuffled = [...items];
@@ -25,14 +26,16 @@ function shuffle<T>(items: T[]) {
   return shuffled;
 }
 
-function selectBatch(leads: Lead[]) {
+function selectBatch(leads: Lead[], learningState?: AILearningState) {
   const leadsByScore = new Map<number, Lead[]>();
 
   for (const lead of leads) {
-    const score = opportunityScore(lead);
-    const group = leadsByScore.get(score) || [];
+    // Agrupa em faixas de 5 pontos do Score Adaptativo para manter a prioridade de conversão com variedade dentro da mesma faixa
+    const rawScore = computeAdaptiveGustavoScore(lead, learningState);
+    const bucket = Math.round(rawScore / 5) * 5;
+    const group = leadsByScore.get(bucket) || [];
     group.push(lead);
-    leadsByScore.set(score, group);
+    leadsByScore.set(bucket, group);
   }
 
   return [...leadsByScore.entries()]
@@ -62,14 +65,49 @@ export async function GET(request: Request) {
       );
     }
 
+    const learningState = await getAILearningState().catch(() => undefined);
+
     if (source === 'serpapi') {
-      const result = await scrapeSerpAPI(category, city, country);
+      // Se já houveram exclusões (paginação/novas extrações), usa expansão inteligente de query para trazer leads inéditos!
+      let customQuery: string | undefined;
+      if (excludedIds.size > 0) {
+        const exp = await expandSmartSearchQuery('gustavo', category, city, true);
+        customQuery = exp.expandedQuery;
+      }
+
+      const result = await scrapeSerpAPI(category, city, country, { customQuery });
       const filtered = noSite ? result.leads.filter(l => !l.website) : result.leads;
-      // Descarta números sem WhatsApp ou linhas fixas
-      const validWhatsAppLeads = await filterLeadsWithWhatsApp(filtered);
-      const unseenLeads = validWhatsAppLeads.filter(lead => !excludedIds.has(lead.id));
+      let validWhatsAppLeads = await filterLeadsWithWhatsApp(filtered);
+      let unseenLeads = validWhatsAppLeads.filter(lead => !excludedIds.has(lead.id));
+
+      // Se a query literal já foi exaurida, faz uma segunda varredura automática com a próxima variação expandida do nicho
+      if (unseenLeads.length < 5) {
+        const exp = await expandSmartSearchQuery('gustavo', category, city, true);
+        if (exp.expandedQuery.toLowerCase() !== (customQuery || category).toLowerCase()) {
+          const extraResult = await scrapeSerpAPI(category, city, country, {
+            customQuery: exp.expandedQuery,
+            maxPages: 4
+          });
+          const extraFiltered = noSite ? extraResult.leads.filter(l => !l.website) : extraResult.leads;
+          const extraValid = await filterLeadsWithWhatsApp(extraFiltered);
+          const mergedMap = new Map<string, Lead>();
+          for (const l of [...validWhatsAppLeads, ...extraValid]) {
+            mergedMap.set(l.id, l);
+          }
+          validWhatsAppLeads = Array.from(mergedMap.values());
+          unseenLeads = validWhatsAppLeads.filter(lead => !excludedIds.has(lead.id));
+        }
+      }
+
+      await recordMiningOutcome({
+        profile: 'gustavo',
+        segment: category,
+        city,
+        freshLeadsFound: unseenLeads.length
+      }).catch(() => {});
+
       return NextResponse.json({
-        leads: selectBatch(unseenLeads),
+        leads: selectBatch(unseenLeads, learningState),
         credits: result.credits,
         renewalDate: result.renewalDate,
         source: 'serpapi',
@@ -78,11 +116,10 @@ export async function GET(request: Request) {
         headers: { 'Cache-Control': 'no-store' },
       });
     } else {
-      let leads = await scrapeLeads(category, city, country);
-      let filtered = noSite ? leads.filter(l => !l.website) : leads;
+      const leads = await scrapeLeads(category, city, country);
+      const filtered = noSite ? leads.filter(l => !l.website) : leads;
       let validWhatsAppLeads = await filterLeadsWithWhatsApp(filtered);
 
-      // Se o OpenStreetMap não contiver números móveis com WhatsApp e houver SERPAPI_KEY, resgata no Google Maps
       let credits: number | null = null;
       let usedSource = 'osm';
       if (validWhatsAppLeads.length === 0 && process.env.SERPAPI_KEY) {
@@ -101,8 +138,16 @@ export async function GET(request: Request) {
       }
 
       const unseenLeads = validWhatsAppLeads.filter(lead => !excludedIds.has(lead.id));
+
+      await recordMiningOutcome({
+        profile: 'gustavo',
+        segment: category,
+        city,
+        freshLeadsFound: unseenLeads.length
+      }).catch(() => {});
+
       return NextResponse.json({
-        leads: selectBatch(unseenLeads),
+        leads: selectBatch(unseenLeads, learningState),
         credits,
         source: usedSource,
         exhausted: excludedIds.size > 0 && unseenLeads.length === 0,
@@ -110,9 +155,10 @@ export async function GET(request: Request) {
         headers: { 'Cache-Control': 'no-store' },
       });
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : 'Erro interno do servidor';
     return NextResponse.json(
-      { error: err.message || 'Erro interno do servidor' },
+      { error: errorMessage },
       { status: 500 }
     );
   }

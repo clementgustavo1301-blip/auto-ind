@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto';
 import { 
   AutomationLead, 
   AutomationMessage, 
@@ -14,11 +13,16 @@ import {
   addAutomationLog,
   getAutomationLeads
 } from './automation';
-import { sendWhatsAppMessage, sendWhatsAppHumanBubbles, getWhatsAppInbound, clearWhatsAppInbound } from './whatsapp';
+import { sendWhatsAppHumanBubbles, getWhatsAppInbound, clearWhatsAppInbound } from './whatsapp';
 import { toDialablePhone, isSamePhone, cleanPhoneDigits, isWhatsAppGroup } from './phone';
 import { isBlacklistedPhone } from './phoneBlacklist';
-import { supabase } from './supabase';
 import { notifyLeadQualified } from './pushNotifications';
+import {
+  buildEvolutionaryPromptContext,
+  getAILearningState,
+  recordClientInteractionLearning
+} from './aiLearning';
+import { guessSaltDetails } from './industryScoring';
 
 interface AIQualificationResult {
   replyMessage: string;
@@ -111,21 +115,82 @@ export function checkAlreadySentCordialClosing(history: AutomationMessage[]): bo
   }
   if (promisedIndex === -1) return false;
 
-  // Se após a primeira promessa de contato do Gustavo já foi enviada QUALQUER resposta da IA/SDR
   const messagesAfterPromise = history.slice(promisedIndex + 1);
   return messagesAfterPromise.some(m => m.direction === 'outbound');
 }
 
 /**
- * Motor de Análise Heurística (Executa quando o usuário ainda não adicionou API Key da IA)
+ * Agrupa mensagens seguidas enviadas pelo cliente (burst) desde a última resposta do SDR
+ * para que a IA entenda o pensamento completo quando o cliente manda 2 ou 3 mensagens picadas.
  */
-function analyzeHeuristic(
+function buildEffectiveInboundText(incomingText: string, history: AutomationMessage[]): string {
+  const recentInbound: string[] = [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i];
+    if (m.direction === 'outbound') break;
+    if (m.direction === 'inbound' && m.content?.trim()) {
+      recentInbound.unshift(m.content.trim());
+    }
+  }
+  if (recentInbound.length === 0) return incomingText;
+  const lastInHistory = recentInbound[recentInbound.length - 1];
+  if (normalizeText(lastInHistory) !== normalizeText(incomingText)) {
+    recentInbound.push(incomingText.trim());
+  }
+  return recentInbound.slice(-4).join(' | ');
+}
+
+/**
+ * Gera argumento consultivo personalizado por segmento para o Gustavo (Tech & Design Studio)
+ */
+function buildGustavoSegmentPitch(lead: AutomationLead): string {
+  const seg = normalizeText(lead.segment || '');
+  const company = lead.company_name || 'sua empresa';
+  const city = lead.city || 'sua região';
+
+  if (seg.includes('clinica') || seg.includes('medica') || seg.includes('odonto') || seg.includes('dentista') || seg.includes('saude')) {
+    return `Nós ajudamos clínicas em ${city} a captarem mais pacientes particulares pelo Google e por IAs (como ChatGPT), com páginas de alta conversão integradas ao WhatsApp.\n\nPosso pedir para o Gustavo te mandar uma análise rápida de como a ${company} aparece hoje para novos pacientes?`;
+  }
+  if (seg.includes('advocacia') || seg.includes('advogado') || seg.includes('juridic')) {
+    return `Nosso studio estrutura o posicionamento digital de escritórios em ${city} para serem recomendados no Google e em buscas de IA quando clientes procuram especialistas na sua área.\n\nFaz sentido o Gustavo te enviar um diagnóstico rápido da presença digital da ${company}?`;
+  }
+  if (seg.includes('imobiliaria') || seg.includes('construtora') || seg.includes('arquitetura') || seg.includes('engenharia')) {
+    return `Nós criamos sites de alta conversão e posicionamento no Google e IAs para destacar os projetos e imóveis da ${company} e atrair clientes mais qualificados no WhatsApp.\n\nPosso pedir para o Gustavo te mandar um diagnóstico rápido do que identificamos na região de ${city}?`;
+  }
+  if (seg.includes('contabil') || seg.includes('consultoria')) {
+    return `Nós ajudamos empresas de ${lead.segment || 'consultoria'} a gerarem mais demanda B2B posicionando a marca no topo do Google e nas recomendações de IA.\n\nGostaria que o Gustavo te enviasse uma análise rápida da presença digital da ${company}?`;
+  }
+  return `O Gustavo lidera um studio especializado em criação de sites de alta conversão, sistemas sob medida e posicionamento para empresas serem recomendadas no Google e em IAs.\n\nGostaria de receber uma análise rápida da presença digital da ${company}?`;
+}
+
+/**
+ * Gera argumento técnico personalizado por segmento para o Sérgio (Sal Industrial / LeadCore)
+ */
+function buildSergioSegmentPitch(lead: AutomationLead): string {
+  const company = lead.company_name || 'sua indústria';
+  const details = guessSaltDetails(`${lead.company_name} ${lead.segment || ''}`);
+  const mainApp = details.applications[0]?.toLowerCase() || 'processos industriais';
+  const mainTypes = details.types.slice(0, 2).join(' e ').toLowerCase() || 'sal grosso, moído e refinado';
+
+  return `Somos distribuidores diretos de ${mainTypes} de alta pureza para ${mainApp}, com fornecimento contínuo em sacaria de 25kg ou Big Bag.\n\nVocês utilizam sal atualmente na operação da ${company} para compararmos uma cotação sem compromisso?`;
+}
+
+/**
+ * Motor de Análise Heurística Inteligente e Multi-Estágio (Contextual + Aprendizado Contínuo)
+ */
+async function analyzeHeuristic(
   lead: AutomationLead,
   incomingText: string,
   history: AutomationMessage[],
   profile: 'gustavo' | 'sergio' = 'gustavo'
-): AIQualificationResult {
-  const text = incomingText.toLowerCase();
+): Promise<AIQualificationResult> {
+  const combinedText = buildEffectiveInboundText(incomingText, history);
+  const text = combinedText.toLowerCase();
+  const normIncoming = normalizeText(combinedText);
+
+  // Quantas mensagens a IA já enviou depois do disparo inicial
+  const outboundMessages = history.filter(m => m.direction === 'outbound');
+  const aiFollowUpCount = Math.max(0, outboundMessages.length - 1);
 
   // 1. Padrões de Rejeição / Desinteresse (Desqualifica e apenas agradece/despede-se)
   const rejectionPatterns = [
@@ -134,6 +199,7 @@ function analyzeHeuristic(
     'sem interesse', 'não quero', 'nao quero',
     'não precisamos', 'nao precisamos', 'não preciso', 'nao preciso',
     'não usamos', 'nao usamos', 'não utilizamos', 'nao utilizamos',
+    'não trabalhamos com sal', 'nao trabalhamos com sal', 'não consumimos', 'nao consumimos',
     'já temos fornecedor', 'ja temos fornecedor', 'já temos fornecedores', 'ja temos fornecedores',
     'já temos site', 'ja temos site', 'já temos equipe', 'ja temos equipe',
     'já temos agência', 'ja temos agencia', 'já temos assessoria', 'ja temos assessoria',
@@ -152,7 +218,7 @@ function analyzeHeuristic(
     'não obrigado', 'nao obrigado', 'não obrigada', 'nao obrigada',
     'agradeço mas não', 'agradeco mas nao', 'obrigado mas não', 'obrigada mas não',
     'obrigado mas ja', 'obrigado mas já', 'obrigada mas ja', 'obrigada mas já',
-    'pare de mandar', 'não mande mais'
+    'pare de mandar', 'não mande mais', 'nao mande mais'
   ];
 
   for (const pattern of rejectionPatterns) {
@@ -184,7 +250,6 @@ function analyzeHeuristic(
   }
 
   // 1.2 Pergunta sobre localização ("de onde você é?", "qual cidade?", "onde ficam?") -> informa Mossoró - RN APENAS porque perguntaram
-  const normIncoming = normalizeText(incomingText);
   const locationPatterns = [
     'de onde voce e', 'de onde voces sao', 'voces sao de onde', 'voce e de onde',
     'qual cidade voce', 'qual cidade voces', 'qual sua cidade', 'qual a cidade de voces',
@@ -194,7 +259,7 @@ function analyzeHeuristic(
   if (locationPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       return {
-        replyMessage: `Nós somos de Mossoró - RN, maior polo salineiro do Brasil, e atendemos indústrias de todo o país.\n\nVocês utilizam sal industrial na operação da ${lead.company_name}?`,
+        replyMessage: `Nós somos de Mossoró - RN, maior polo salineiro do Brasil, e atendemos indústrias de todo o país com logística dedicada.\n\nVocês utilizam sal industrial na operação da ${lead.company_name}?`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         notes: 'Lead perguntou a localização; informado Mossoró - RN.',
@@ -202,7 +267,7 @@ function analyzeHeuristic(
       };
     }
     return {
-      replyMessage: `Nós somos de Mossoró - RN e atendemos empresas de todo o Brasil de forma 100% digital.\n\nHoje a ${lead.company_name} já conta com um site atualizado ou buscam ampliar a captação de clientes pelo Google e IAs?`,
+      replyMessage: `Nós somos de Mossoró - RN e atendemos empresas de todo o Brasil de forma 100% digital.\n\nPosso pedir para o Gustavo te enviar uma análise rápida da presença digital da ${lead.company_name}?`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       notes: 'Lead perguntou a localização; informado Mossoró - RN.',
@@ -210,26 +275,20 @@ function analyzeHeuristic(
     };
   }
 
-  // 2. Padrões de Interesse Explícito (Qualifica se disser que tá interessado, que vai ouvir, que pode chamar Gustavo ou pedir proposta)
+  // 2. Padrões de Interesse Explícito (Qualifica e NÃO RESPONDE MAIS NADA para o operador humano assumir)
   const explicitInterestPatterns = [
-    // 1. Declarou que tá interessado
     'tenho interesse', 'temos interesse', 'tenho sim', 'temos sim', 'tenho mto interesse',
     'estou interessado', 'estou interessada', 'to interessado', 'to interessada', 'interessante',
     'me interessa', 'interessa', 'tenho interesse sim',
-    
-    // 2. Disse que vai ouvir ou pode falar/mandar
     'vou ouvir', 'vai ouvir', 'vou escutar', 'pode falar', 'pode mandar', 'pode mandar audio',
     'pode mandar áudio', 'manda audio', 'manda áudio', 'mande audio', 'mande áudio',
     'manda que eu escuto', 'manda que eu ouco', 'manda que eu ouço', 'manda ai', 'manda aí',
     'mande ai', 'mande aí', 'fala ai', 'fala aí', 'pode enviar', 'vou ver', 'pode passar',
-    
-    // 3. Disse que pode chamar Gustavo / pode chamar
+    'pode mostrar', 'quero ver', 'mostra ai', 'mostra aí', 'me mostra',
     'pode me chamar gustavo', 'pode chamar o gustavo', 'pode chamar gustavo', 'pode chamar',
     'chama o gustavo', 'chama gustavo', 'chama ai', 'chama aí', 'me chama', 'me chame',
     'pode me ligar', 'pode ligar', 'fala comigo', 'fale comigo', 'fala com o gustavo',
     'chama no whats', 'chama no whatsapp', 'chama no zap',
-    
-    // 4. Quer saber mais sobre o serviço / entender melhor
     'quero saber mais', 'quero entender mais', 'saber mais', 'entender mais',
     'quero saber mais sobre o servico', 'quero saber mais sobre o serviço',
     'como funciona o servico', 'como funciona o serviço', 'como funciona',
@@ -237,31 +296,25 @@ function analyzeHeuristic(
     'o que voces fazem', 'o que vocês fazem', 'quais servicos', 'quais serviços',
     'me explica melhor', 'me passe mais detalhes', 'mais detalhes', 'mais informacoes', 'mais informações',
     'gostaria de saber mais', 'gostaria de entender melhor', 'gostaria de conhecer',
-    
-    // 5. Quer o serviço / contratação
     'quero o servico', 'quero o serviço', 'quero os servicos', 'quero os serviços',
     'quero contratar', 'quero fazer', 'pode fazer', 'vamos fazer', 'vamos fechar',
     'tenho interesse em fazer', 'tenho interesse em contratar', 'preciso do servico', 'preciso do serviço',
-    
-    // 6. Proposta, valores e orçamento
     'quero proposta', 'quero cotacao', 'quero cotação', 'me manda a tabela', 'manda a tabela',
     'envia a tabela', 'pode mandar a tabela', 'quanto custa', 'qual o valor', 'qual o preco',
     'qual o preço', 'gostaria de uma cotacao', 'gostaria de uma cotação',
-    'solicito orcamento', 'solicito orçamento', 'orçamento', 'orcamento'
+    'solicito orcamento', 'solicito orçamento', 'orçamento', 'orcamento',
+    'usamos sal', 'utilizamos sal', 'compramos sal', 'consumimos sal', 'precisamos de sal'
   ];
 
-  let hasExplicitInterest = false;
-  for (const pattern of explicitInterestPatterns) {
-    if (text.includes(pattern)) {
-      hasExplicitInterest = true;
-      break;
-    }
-  }
+  // Se a IA já perguntou se pode mandar diagnóstico/cotação (aiFollowUpCount >= 1) e o cliente responde "sim", "pode", "claro", "ok", "com certeza" -> qualifica!
+  const shortAffirmativeAfterPitch = [
+    'sim', 'pode', 'pode sim', 'claro', 'com certeza', 'bora', 'vamos', 'quero', 'quero sim', 'positivo', 'beleza pode'
+  ];
+  const isAffirmativeToFollowUp = aiFollowUpCount >= 1 && shortAffirmativeAfterPitch.includes(normIncoming);
 
-  if (hasExplicitInterest) {
-    // REGRA EXPLÍCITA DO USUÁRIO: "qualifica o lead e aí ele tem que enviar para a aba de qualificados e NÃO RESPONDE MAIS NADA"
+  if (isAffirmativeToFollowUp || explicitInterestPatterns.some(pattern => text.includes(pattern))) {
     return {
-      replyMessage: '', // Não responde mais nada para o lead qualificado!
+      replyMessage: '', // Silêncio imediato para o humano assumir!
       interestLevel: 'high',
       qualificationStatus: 'qualified',
       notes: `Lead demonstrou interesse claro / autorizou contato: "${incomingText.slice(0, 100)}"`,
@@ -269,28 +322,132 @@ function analyzeHeuristic(
     };
   }
 
-  // 3. Qualquer outra mensagem (saudações, "sim", "teste", dúvidas) permanece ESTRITAMENTE em 'chatting' (NUNCA qualifica antecipadamente)
-  if (profile === 'sergio') {
+  // 2.5 Consulta se há regra customizada aprendida para esta pergunta
+  try {
+    const learningState = await getAILearningState();
+    const customRules = learningState.learnedInsights.filter(
+      i => i.profile === profile && i.type === 'custom_rule' && i.effectiveResponse
+    );
+    for (const rule of customRules) {
+      const ruleWords = normalizeText(rule.lesson).split(' ').filter(w => w.length >= 5);
+      if (ruleWords.length > 0 && ruleWords.some(w => normIncoming.includes(w))) {
+        return {
+          replyMessage: rule.effectiveResponse!,
+          interestLevel: 'medium',
+          qualificationStatus: 'chatting',
+          notes: `Respondido com diretriz aprendida: "${rule.lesson.slice(0, 60)}"`,
+          shouldNotifyHuman: false
+        };
+      }
+    }
+  } catch {
+    // Segue fluxo normal
+  }
+
+  // 3. Caso o lead confirme que é o responsável ("sou eu", "eu mesmo", "sim sou eu", "eu que cuido", "comigo mesmo")
+  const decisionMakerPatterns = [
+    'sou eu', 'eu mesmo', 'eu mesma', 'sim sou eu', 'comigo mesmo', 'comigo mesma',
+    'eu que cuido', 'sou o responsavel', 'sou a responsavel', 'fala comigo mesmo', 'isso mesmo sou eu'
+  ];
+  if (decisionMakerPatterns.some(p => normIncoming.includes(p)) || (aiFollowUpCount === 0 && normIncoming === 'sim')) {
+    if (profile === 'sergio') {
+      return {
+        replyMessage: `Prazer em falar com você! 😊\n\n${buildSergioSegmentPitch(lead)}`,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        notes: `Lead confirmou ser o responsável na ${lead.company_name}. Apresentada solução de sal industrial.`,
+        shouldNotifyHuman: false
+      };
+    }
     return {
-      replyMessage: `Olá, tudo bem?\n\nSomos fornecedores especializados em sal industrial (grosso, moído, refinado e micronizado) para indústrias e tratamento.\n\nVocês utilizam sal na operação da ${lead.company_name}?`,
+      replyMessage: `Prazer em falar com você! 😊\n\n${buildGustavoSegmentPitch(lead)}`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
-      notes: `Mensagem em conversa: "${incomingText.slice(0, 80)}"`,
+      notes: `Lead confirmou ser o responsável na ${lead.company_name}. Apresentado diagnóstico digital.`,
+      shouldNotifyHuman: false
+    };
+  }
+
+  // 4. Caso o lead pergunte "quem fala?", "do que se trata?", "qual o assunto?"
+  const whoIsSpeakingPatterns = [
+    'quem fala', 'quem e', 'quem gostaria', 'do que se trata', 'qual assunto', 'qual o assunto',
+    'sobre o que', 'de qual empresa', 'que empresa'
+  ];
+  if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
+    if (profile === 'sergio') {
+      return {
+        replyMessage: `Aqui é da equipe comercial da LeadCore Sal Industrial.\n\n${buildSergioSegmentPitch(lead)}`,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        notes: `Lead perguntou quem fala / assunto. Explicado fornecimento de sal industrial.`,
+        shouldNotifyHuman: false
+      };
+    }
+    return {
+      replyMessage: `Aqui é da equipe do Gustavo, nosso studio é especializado em posicionamento no Google/IAs, sites de alta conversão e sistemas sob medida.\n\n${buildGustavoSegmentPitch(lead)}`,
+      interestLevel: 'medium',
+      qualificationStatus: 'chatting',
+      notes: `Lead perguntou quem fala / assunto. Explicado trabalho do studio do Gustavo.`,
+      shouldNotifyHuman: false
+    };
+  }
+
+  // 5. Dúvidas técnicas de Sal Industrial (frete, pedido mínimo, embalagem, laudo)
+  if (profile === 'sergio') {
+    const logisticsPatterns = ['pedido minimo', 'quantidade minima', 'sacaria', 'big bag', 'frete', 'entrega', 'laudo', 'granulometria'];
+    if (logisticsPatterns.some(p => normIncoming.includes(p))) {
+      return {
+        replyMessage: `Trabalhamos tanto com sacaria de 25kg quanto Big Bag de 1.000kg, com laudo técnico de pureza e entrega programada para ${lead.city || 'sua região'}.\n\nQual tipo de sal e volume médio vocês costumam utilizar na ${lead.company_name} para montarmos sua cotação?`,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        notes: `Lead tirou dúvida técnica sobre fornecimento/logística de sal.`,
+        shouldNotifyHuman: false
+      };
+    }
+  }
+
+  // 6. Resposta Contextual sem repetição (varia conforme o estágio da conversa)
+  if (profile === 'sergio') {
+    if (aiFollowUpCount === 0) {
+      return {
+        replyMessage: `Olá, tudo bem?\n\n${buildSergioSegmentPitch(lead)}`,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        notes: `1º retorno em conversa: "${incomingText.slice(0, 80)}"`,
+        shouldNotifyHuman: false
+      };
+    }
+    return {
+      replyMessage: `Entendi perfeitamente!\n\nSe vocês utilizam sal grosso, moído ou refinado no processo da ${lead.company_name}, posso pedir para nosso consultor te enviar a tabela atualizada direto da salina. Pode ser por aqui mesmo?`,
+      interestLevel: 'medium',
+      qualificationStatus: 'chatting',
+      notes: `Continuação de conversa (turno ${aiFollowUpCount + 1}): "${incomingText.slice(0, 80)}"`,
+      shouldNotifyHuman: false
+    };
+  }
+
+  // Perfil Gustavo (varia conforme o turno para nunca repetir a mesma mensagem)
+  if (aiFollowUpCount === 0) {
+    return {
+      replyMessage: `Olá, tudo bem?\n\n${buildGustavoSegmentPitch(lead)}`,
+      interestLevel: 'medium',
+      qualificationStatus: 'chatting',
+      notes: `1º retorno em conversa: "${incomingText.slice(0, 80)}"`,
       shouldNotifyHuman: false
     };
   }
 
   return {
-    replyMessage: `Olá, tudo bem?\n\nO Gustavo lidera um studio especializado em criação de sites de alta conversão, sistemas web sob medida e estratégias para empresas serem recomendadas no Google e em ferramentas de IA.\n\nGostariam de uma análise rápida da presença digital da ${lead.company_name}?`,
+    replyMessage: `Perfeito!\n\nPosso pedir para o Gustavo te mandar um áudio bem rápido por aqui mesmo explicando esse ponto que notamos na presença digital da ${lead.company_name}?`,
     interestLevel: 'medium',
     qualificationStatus: 'chatting',
-    notes: `Mensagem em conversa: "${incomingText.slice(0, 80)}"`,
+    notes: `Continuação de conversa (turno ${aiFollowUpCount + 1}): "${incomingText.slice(0, 80)}"`,
     shouldNotifyHuman: false
   };
 }
 
 /**
- * Executa chamada à API de IA (Google Gemini ou OpenAI) caso a chave esteja presente
+ * Executa chamada à API de IA (Google Gemini ou OpenAI) enriquecida com a Memória Evolutiva
  */
 async function callLLM(
   settings: AutomationSettings,
@@ -302,65 +459,79 @@ async function callLLM(
   if (!apiKey) return null;
 
   try {
-    const formattedHistory = history.map(m => `${m.sender === 'lead' ? 'Lead' : 'SDR'}: ${m.content}`).join('\n');
-    
+    const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+    const formattedHistory = history.map(m => `${m.sender === 'lead' ? 'Lead' : (m.sender === 'human' ? 'Consultor Humano' : 'SDR')}: ${m.content}`).join('\n');
+    const combinedIncoming = buildEffectiveInboundText(incomingText, history);
+    const evolutionaryContext = await buildEvolutionaryPromptContext(activeProfile, lead);
+
+    const saltContext = activeProfile === 'sergio'
+      ? (() => {
+          const d = guessSaltDetails(`${lead.company_name} ${lead.segment || ''}`);
+          return `\nInteligência Industrial do Lead:\n- Aplicações prováveis de sal: ${d.applications.join(', ')}\n- Tipos de sal recomendados: ${d.types.join(', ')}`;
+        })()
+      : '';
+
     const systemPrompt = `
 ${settings.ai_prompt || 'Você é o SDR da distribuidora de sal industrial LeadCore.'}
 Dados da Empresa do Lead:
 - Nome: ${lead.company_name}
 - Cidade: ${lead.city}
-- Segmento: ${lead.segment}
-
+- Segmento: ${lead.segment}${saltContext}
+${evolutionaryContext}
 Histórico da conversa até agora:
 ${formattedHistory}
 
-Última mensagem enviada pelo lead:
-"${incomingText}"
+Última(s) mensagem(ns) enviada(s) pelo lead:
+"${combinedIncoming}"
 
 REGRAS DE VERACIDADE E LOCALIZAÇÃO (RIGOR ABSOLUTO - NÃO INVENTE NADA):
-- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores, prazos, nomes de clientes atendidos, resultados fictícios, endereços, telefone ou condições que não estão escritos aqui. Se o lead perguntar um preço, prazo ou detalhe específico que você não sabe, diga de forma simples e transparente que o Gustavo (ou nosso consultor) passará essa informação exata em seguida.
-- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/Gustavo é de Mossoró - RN (e atende empresas de todo o Brasil). Porém, você SÓ deve falar que é de Mossoró - RN SE o lead perguntar explicitamente de onde você é, qual sua cidade ou onde fica a empresa. Se o lead NÃO perguntar de onde você é, NUNCA mencione Mossoró por conta própria.
+- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores, prazos, nomes de clientes atendidos, resultados fictícios, endereços, telefone ou condições que não estão escritos aqui. Se o lead perguntar um preço, prazo ou detalhe específico que você não sabe, diga de forma simples e transparente que ${activeProfile === 'sergio' ? 'nosso consultor comercial' : 'o Gustavo'} passará essa informação exata em seguida.
+- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/${activeProfile === 'sergio' ? 'a empresa' : 'Gustavo'} é de Mossoró - RN (e atende empresas de todo o Brasil). Porém, você SÓ deve falar que é de Mossoró - RN SE o lead perguntar explicitamente de onde você é, qual sua cidade ou onde fica a empresa. Se o lead NÃO perguntar de onde você é, NUNCA mencione Mossoró por conta própria.
+- ANTI-REPETIÇÃO: Leia o histórico acima com atenção. NUNCA repita uma explicação ou pergunta que já foi enviada antes na conversa. Responda diretamente ao que o cliente acabou de dizer, adaptando o argumento para o segmento "${lead.segment || 'da empresa'}".
 
 REGRAS OBRIGATÓRIAS E RESTRITAS DE STATUS (SIGA COM RIGOR ABSOLUTO):
 1. "qualified": Atribua "qualified" (interestLevel "high", "shouldNotifyHuman": true e "replyMessage": "") IMEDIATAMENTE se o lead:
-   - Disser que ESTÁ INTERESSADO (ex: "tenho interesse", "estou interessado", "to interessado", "tenho sim", "interessante").
-   - OU disser que VAI OUVIR ou pode mandar/falar (ex: "vou ouvir", "pode falar", "manda aí", "pode mandar áudio", "pode mandar", "fala aí", "vou escutar").
-   - OU disser que PODE CHAMAR GUSTAVO ou pode falar com ele (ex: "pode me chamar Gustavo", "pode chamar o Gustavo", "pode chamar", "chama o Gustavo", "chama aí", "pode me chamar", "chama no zap").
-   - OU disser que QUER O SERVIÇO / quer saber mais / pediu valor ou proposta (ex: "quanto custa?", "qual o valor?", "como funciona?", "quero saber mais").
+   - Disser que ESTÁ INTERESSADO (ex: "tenho interesse", "estou interessado", "to interessado", "tenho sim", "interessante", "usamos sal sim", "compramos sal").
+   - OU disser que VAI OUVIR ou pode mandar/falar/mostrar (ex: "vou ouvir", "pode falar", "manda aí", "pode mandar áudio", "pode mandar", "fala aí", "vou escutar", "quero ver", "pode mostrar").
+   - OU disser que PODE CHAMAR ${activeProfile === 'sergio' ? 'O CONSULTOR' : 'GUSTAVO'} ou pode falar com ele (ex: "pode me chamar", "pode chamar o Gustavo", "chama aí", "chama no zap").
+   - OU disser que QUER O SERVIÇO/COTAÇÃO / quer saber mais / pediu valor, tabela ou proposta (ex: "quanto custa?", "qual o valor?", "como funciona?", "quero saber mais", "manda a tabela").
 2. "disqualified" (REGRA CRÍTICA DE DESPEDIDA SEM INSISTÊNCIA):
    Atribua "disqualified" (interestLevel: "none", "shouldNotifyHuman": false) IMEDIATAMENTE se o lead:
-   - Disser que NÃO QUER, NÃO TEM INTERESSE ou NÃO PRECISA (ex: "não quero", "não temos interesse", "não preciso", "obrigado mas não").
-   - OU disser que JÁ TEM ALGUÉM QUE FAZ ISSO, que já tem agência, equipe interna, parceiro, fornecedor ou responsável (ex: "já temos alguém que faz isso", "já temos agência", "já temos equipe", "já tem quem faça", "já cuidamos disso internamente").
+   - Disser que NÃO QUER, NÃO TEM INTERESSE, NÃO USA SAL ou NÃO PRECISA (ex: "não quero", "não temos interesse", "não preciso", "não utilizamos sal", "obrigado mas não").
+   - OU disser que JÁ TEM ALGUÉM QUE FAZ ISSO, que já tem agência, equipe interna, parceiro, fornecedor fixo ou responsável (ex: "já temos alguém que faz isso", "já temos agência", "já temos fornecedor", "já tem quem faça", "já cuidamos disso internamente").
    - OU pedir para retirar o número ou parar de enviar mensagens.
    
    REGRA DE RESPOSTA AO DESQUALIFICAR (RIGOR OBRIGATÓRIO):
    - NUNCA insista, NÃO tente contornar a objeção e NÃO faça novas perguntas!
    - APENAS agradeça educadamente pelo retorno e se despeça cordialmente.
    Exemplo de resposta: "Perfeito! Agradeço muito pelo retorno e pela atenção.\\n\\nQualquer coisa no futuro, estamos à disposição. Tenha um excelente dia! 🙏"
-3. "chatting": Para QUALQUER outra resposta (como saudações "olá", "bom dia", "tudo bem?", dúvidas gerais, "quem é?", "é você quem faz?"), o status DEVE ser estritamente "chatting" (interestLevel "medium"). A IA deve conduzir a conversa amigavelmente apresentando os serviços e convidando o lead a conhecer mais.
+3. "chatting": Para QUALQUER outra resposta (como saudações "olá", "bom dia", "tudo bem?", "sou eu mesmo", dúvidas iniciais "quem é?", "do que se trata?"), o status DEVE ser estritamente "chatting" (interestLevel "medium"). Conduza a conversa de forma consultiva, natural e específica para o segmento "${lead.segment}", convidando o lead a receber uma análise/cotação.
 
 DIRETRIZ DE HUMANIZAÇÃO OBRIGATÓRIA (MENSAGENS CURTAS EM BALÕES SEPARADOS):
 - NUNCA envie blocos grandes de texto ou mensagens longas. Mensagens longas parecem robô e diminuem a resposta.
-- Divida sempre sua resposta em 2 ou 3 frases curtas, separadas por quebra de linha dupla (\n\n), para serem entregues como balões separados de conversa no WhatsApp.
+- Divida sempre sua resposta em 2 ou 3 frases curtas, separadas por quebra de linha dupla (\\n\\n), para serem entregues como balões separados de conversa no WhatsApp.
 - Seja informal, amigável e direto como alguém digitando no WhatsApp pelo celular.
 
 Responda em formato estritamente JSON:
 {
-  "replyMessage": "Sua resposta amigável e curta, dividida em 2 ou 3 frases curtas separadas por \\n\\n para formar balões separados no WhatsApp.",
+  "replyMessage": "Sua resposta amigável e curta, dividida em 2 ou 3 frases curtas separadas por \\n\\n para formar balões separados no WhatsApp (ou vazio '' se qualified).",
   "interestLevel": "high" | "medium" | "none" | "unknown",
   "qualificationStatus": "qualified" | "disqualified" | "chatting",
-  "notes": "Resumo do que o lead precisa em 1 frase.",
-  "shouldNotifyHuman": true/false (true se ele declarou interesse claro e quer proposta ou falar com vendedor)
+  "notes": "Resumo do que o lead precisa ou respondeu em 1 frase.",
+  "shouldNotifyHuman": true/false
 }
 `;
 
-    // 1. Google Gemini (Cascata de Alta Cota: 500 RPD com gemini-3.5-flash-lite e gemini-3.1-flash-lite)
+    // 1. Google Gemini (Cascata otimizada com modelos reais e rápidos)
     if (settings.ai_provider === 'gemini' || apiKey.startsWith('AIza') || apiKey.startsWith('AQ') || Boolean(process.env.GEMINI_API_KEY)) {
+      const configuredModel = settings.ai_model && !settings.ai_model.includes('3.5') && !settings.ai_model.includes('3.1')
+        ? settings.ai_model
+        : 'gemini-2.5-flash';
       const modelsToTry = [
-        settings.ai_model || 'gemini-3.5-flash-lite',
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
+        configuredModel,
+        'gemini-2.5-flash',
         'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
         'gemini-flash-lite-latest',
         'gemini-1.5-flash'
       ];
@@ -377,7 +548,7 @@ Responda em formato estritamente JSON:
               contents: [{ parts: [{ text: systemPrompt }] }],
               generationConfig: {
                 responseMimeType: 'application/json',
-                temperature: 0.3
+                temperature: 0.35
               }
             })
           });
@@ -415,7 +586,7 @@ Responda em formato estritamente JSON:
             { role: 'user', content: systemPrompt }
           ],
           response_format: { type: 'json_object' },
-          temperature: 0.3
+          temperature: 0.35
         })
       });
 
@@ -428,14 +599,19 @@ Responda em formato estritamente JSON:
       }
     }
   } catch (err) {
-    console.warn('[AI SDR] Erro ao consultar LLM, executando fallback heurístico:', err);
+    console.warn('[AI SDR] Erro ao consultar LLM, executando motor contextual inteligente:', err);
   }
 
   return null;
 }
 
 // Controle de deduplicação com persistência em globalThis para sobreviver a re-renderizações e múltiplos workers
-const g = global as any;
+const g = globalThis as unknown as {
+  __recentInboundSignatures?: Map<string, number>;
+  __processedInboundIds?: Set<string>;
+  __lastAiReplyTimestampByPhone?: Map<string, number>;
+  __isSyncingInbound?: boolean;
+};
 const recentInboundSignatures: Map<string, number> = (g.__recentInboundSignatures =
   g.__recentInboundSignatures || new Map<string, number>());
 const processedInboundIds: Set<string> = (g.__processedInboundIds =
@@ -491,7 +667,6 @@ export async function processIncomingWhatsAppMessage(
   }
 
   // 3. REGRA CRÍTICA DE SEGURANÇA: A IA SDR DEVE RESPONDER EXCLUSIVAMENTE A LEADS LEGÍTIMOS DO PIPELINE!
-  // NUNCA adivinhar por lead recente, NUNCA adivinhar por PushName e NUNCA responder contatos pessoais/desconhecidos.
   if (!lead) {
     console.log(`[AI SDR] 🛑 Contato desconhecido (${rawPhone}). Nenhuma correspondência estrita de telefone no pipeline. Mensagem ignorada.`);
     return { success: true, replied: false };
@@ -527,7 +702,7 @@ export async function processIncomingWhatsAppMessage(
     await addAutomationMessage(targetPhone, 'inbound', 'lead', trimmedText);
     await updateAutomationLead(targetPhone, {
       last_reply_at: nowIso,
-      status: 'chatting'
+      status: lead.status === 'qualified' ? 'qualified' : 'chatting'
     });
     await addAutomationLog('reply', `💬 Resposta recebida de ${lead.company_name} (Operador no controle - IA não respondeu): "${trimmedText}"`, targetPhone);
     return { success: true, replied: false, lead };
@@ -555,8 +730,8 @@ export async function processIncomingWhatsAppMessage(
   await addAutomationMessage(targetPhone, 'inbound', 'lead', trimmedText);
 
   const currentLead: AutomationLead = lead;
-
   const settings = await getAutomationSettings();
+  const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
 
   // 0. Se o robô estiver pausado pelo operador (is_active: false), a IA NÃO envia mensagens automáticas!
   if (!settings.is_active) {
@@ -581,10 +756,10 @@ export async function processIncomingWhatsAppMessage(
 
   // 0.1 Se o lead já é qualificado ou está em human_takeover, a IA NÃO responde nada!
   if (currentLead.status === 'qualified' || currentLead.human_takeover) {
-    console.log(`[AI SDR] Lead ${currentLead.company_name} (${targetPhone}) já está QUALIFICADO. IA em silêncio absoluto para o Gustavo.`);
+    console.log(`[AI SDR] Lead ${currentLead.company_name} (${targetPhone}) já está QUALIFICADO. IA em silêncio absoluto.`);
     await addAutomationLog(
       'reply',
-      `💬 Mensagem recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}" (Lead qualificado - Atendimento exclusivo do Gustavo)`,
+      `💬 Mensagem recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}" (Lead qualificado - Atendimento exclusivo humano)`,
       targetPhone
     );
     return {
@@ -594,15 +769,29 @@ export async function processIncomingWhatsAppMessage(
     };
   }
 
-  // 1. Tenta qualificação via LLM (se houver chave de IA), senão usa Heurística especializada
+  // 1. Tenta qualificação via LLM com Memória Evolutiva, senão usa Heurística Contextual Multi-Estágio
   let analysis = await callLLM(settings, currentLead, trimmedText, history);
   if (!analysis) {
-    analysis = analyzeHeuristic(currentLead, trimmedText, history, (settings.profile || 'gustavo') as any);
+    analysis = await analyzeHeuristic(currentLead, trimmedText, history, activeProfile);
   }
 
-  // 2. Se o lead foi QUALIFICADO (declarou interesse, vai ouvir ou pode chamar Gustavo):
-  // REGRA EXPLÍCITA DO USUÁRIO: "qualifica o lead e aí ele tem que enviar para a aba de qualificados e NÃO RESPONDE MAIS NADA"
   const isNowQualified = analysis.qualificationStatus === 'qualified' || analysis.interestLevel === 'high';
+  const finalOutcome: 'qualified' | 'disqualified' | 'chatting' = isNowQualified
+    ? 'qualified'
+    : (analysis.qualificationStatus === 'disqualified' ? 'disqualified' : 'chatting');
+
+  // 1.5 APRENDIZADO CONTÍNUO AUTOMÁTICO COM CADA CLIENTE ATENDIDO
+  await recordClientInteractionLearning({
+    profile: activeProfile,
+    lead: currentLead,
+    incomingText: trimmedText,
+    aiReply: analysis.replyMessage || '',
+    history,
+    outcome: finalOutcome,
+    notes: analysis.notes
+  }).catch(err => console.warn('[AI Learning] Erro ao registrar aprendizado:', err));
+
+  // 2. Se o lead foi QUALIFICADO: move para Qualificados e NÃO RESPONDE MAIS NADA
   if (isNowQualified) {
     await updateAutomationLead(targetPhone, {
       status: 'qualified',
@@ -612,18 +801,19 @@ export async function processIncomingWhatsAppMessage(
       last_reply_at: nowIso
     });
 
+    const consultantLabel = activeProfile === 'sergio' ? 'Sérgio' : 'Gustavo';
     await notifyLeadQualified(
       {
         ...currentLead,
         status: 'qualified',
         qualification_notes: analysis.notes || `Respondeu com interesse: "${trimmedText.slice(0, 70)}"`
       },
-      `🔥 Lead Qualificado! "${trimmedText.slice(0, 60)}" — Pronto para o Gustavo assumir!`
+      `🔥 Lead Qualificado! "${trimmedText.slice(0, 60)}" — Pronto para ${consultantLabel} assumir!`
     ).catch(() => {});
 
     await addAutomationLog(
       'qualified',
-      `🔥 Lead ${currentLead.company_name} (${targetPhone}) QUALIFICADO! Movido para aba de Qualificados. IA em silêncio absoluto para o Gustavo assumir. Mensagem do lead: "${trimmedText}"`,
+      `🔥 Lead ${currentLead.company_name} (${targetPhone}) QUALIFICADO + Padrão salvo no Cérebro da IA! Movido para Qualificados em silêncio para ${consultantLabel} assumir. Mensagem: "${trimmedText}"`,
       targetPhone
     );
 
@@ -652,7 +842,7 @@ export async function processIncomingWhatsAppMessage(
 
   await addAutomationLog(
     'reply',
-    `💬 Resposta recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}". Status: [${updatedStatus.toUpperCase()}]`,
+    `💬 Resposta recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}". Status: [${updatedStatus.toUpperCase()}] • IA aprendeu com a interação.`,
     targetPhone
   );
 
@@ -662,7 +852,7 @@ export async function processIncomingWhatsAppMessage(
       m.content.toLowerCase().includes('agradeço') ||
       m.content.toLowerCase().includes('respeitamos') ||
       m.content.toLowerCase().includes('encerramos') ||
-      m.content.toLowerCase().includes('sucesso')
+      m.content.toLowerCase().includes('disposição')
     ));
     if (alreadySentClosing) {
       console.log(`[AI SDR Anti-Spam] Contato ${targetPhone} já recebeu encerramento anteriormente. Nenhuma nova mensagem enviada.`);
@@ -675,9 +865,9 @@ export async function processIncomingWhatsAppMessage(
     }
   }
 
-  // 3. Envia a resposta automática via WhatsApp Service (com proteção anti-spam para evitar mensagens repetidas em sequência)
+  // 4. Envia a resposta automática via WhatsApp Service (com proteção anti-spam)
   const lastReplyTime = lastAiReplyTimestampByPhone.get(canonicalDigits) || 0;
-  const isWithinCooldown = (Date.now() - lastReplyTime) < 8000; // Cooldown de 8s para evitar chamadas concorrentes duplicadas
+  const isWithinCooldown = (Date.now() - lastReplyTime) < 8000;
 
   if (analysis.replyMessage && !isWithinCooldown) {
     lastAiReplyTimestampByPhone.set(canonicalDigits, Date.now());
@@ -696,12 +886,13 @@ export async function processIncomingWhatsAppMessage(
       if (!sendRes.success && !sendRes.queued) {
         await addAutomationLog('error', `⚠️ Falha ao enfileirar resposta da IA para ${currentLead.company_name}: ${sendRes.error || sendRes.message}`, targetPhone);
       }
-    } catch (e: any) {
-      console.error('[AI SDR] Falha ao enviar resposta no WhatsApp:', e);
-      await addAutomationLog('error', `⚠️ Erro de conexão ao responder ${currentLead.company_name}: ${e.message}`, targetPhone);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido';
+      console.error('[AI SDR] Falha ao enviar resposta no WhatsApp:', err);
+      await addAutomationLog('error', `⚠️ Erro de conexão ao responder ${currentLead.company_name}: ${msg}`, targetPhone);
     }
   } else if (analysis.replyMessage && isWithinCooldown) {
-    console.log(`[AI SDR Anti-Spam] Resposta suprimida para ${targetPhone}: mensagem recente já enviada há menos de 60s.`);
+    console.log(`[AI SDR Anti-Spam] Resposta suprimida para ${targetPhone}: mensagem recente já enviada há menos de 8s.`);
   }
 
   return {
@@ -713,7 +904,8 @@ export async function processIncomingWhatsAppMessage(
 }
 
 /**
- * Sincroniza mensagens recebidas do buffer /api/inbound do microserviço Go (necessário quando o Go roda no Termux/Cloudflare Tunnel)
+ * Sincroniza mensagens recebidas do buffer /api/inbound do microserviço Go
+ * Agrupa mensagens consecutivas do mesmo contato antes de processar para evitar respostas picadas!
  */
 export async function syncInboundWhatsAppMessages(): Promise<number> {
   if (g.__isSyncingInbound) return 0;
@@ -725,6 +917,15 @@ export async function syncInboundWhatsAppMessages(): Promise<number> {
     if (!inboundList || inboundList.length === 0) {
       return 0;
     }
+
+    // Agrupa itens inéditos por número de telefone para responder ao contexto completo se o cliente mandou 2-3 frases seguidas
+    const groupedByPhone = new Map<string, {
+      phone: string;
+      messages: string[];
+      pushName?: string;
+      senderJid?: string;
+      chatJid?: string;
+    }>();
 
     for (const item of inboundList) {
       if (!item || !item.id || !item.phone || !item.message) continue;
@@ -739,14 +940,30 @@ export async function syncInboundWhatsAppMessages(): Promise<number> {
         if (firstKey) processedInboundIds.delete(firstKey);
       }
 
-      // Limpa IMEDIATAMENTE do buffer para evitar que polling concorrente capture o mesmo item
       await clearWhatsAppInbound(item.id);
 
-      console.log(`[AI SDR Polling] 📩 Nova mensagem detectada via /api/inbound de ${item.phone}: "${item.message}"`);
-      await processIncomingWhatsAppMessage(item.phone, item.message, {
-        pushName: item.push_name,
-        senderJid: item.sender_jid,
-        chatJid: item.chat_jid,
+      const phoneKey = cleanPhoneDigits(item.phone) || item.phone;
+      const existing = groupedByPhone.get(phoneKey);
+      if (existing) {
+        existing.messages.push(item.message.trim());
+      } else {
+        groupedByPhone.set(phoneKey, {
+          phone: item.phone,
+          messages: [item.message.trim()],
+          pushName: item.push_name,
+          senderJid: item.sender_jid,
+          chatJid: item.chat_jid
+        });
+      }
+    }
+
+    for (const group of groupedByPhone.values()) {
+      const combinedMessage = group.messages.join(' ');
+      console.log(`[AI SDR Polling] 📩 Mensagem detectada (${group.messages.length} balão(ões)) de ${group.phone}: "${combinedMessage}"`);
+      await processIncomingWhatsAppMessage(group.phone, combinedMessage, {
+        pushName: group.pushName,
+        senderJid: group.senderJid,
+        chatJid: group.chatJid,
       });
       processedCount++;
     }
@@ -758,4 +975,3 @@ export async function syncInboundWhatsAppMessages(): Promise<number> {
 
   return processedCount;
 }
-

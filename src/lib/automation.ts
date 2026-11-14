@@ -20,6 +20,13 @@ import {
 } from './phoneBlacklist';
 import { sendWhatsAppMessage, sendWhatsAppHumanBubbles, getWhatsAppQueue, clearWhatsAppQueue, updateWhatsAppConfig } from './whatsapp';
 import { interpolateVariables } from './templateInterpolation';
+import {
+  computeAdaptiveGustavoScore,
+  getAILearningState,
+  recordMiningOutcome,
+  selectNextSmartMiningTarget
+} from './aiLearning';
+import { calculateIndustryScore } from './industryScoring';
 
 export { 
   isBlacklistedPhone, 
@@ -1419,33 +1426,74 @@ async function executeAutomationCycleInternal(options: {
 
   if (targetBatchSize > 0 && !skipSearch && !targetLeadId && canSearchNow) {
     try {
+      const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+      const defaultProfilePreset = AUTOMATION_PROFILES[activeProfile] || AUTOMATION_PROFILES.gustavo;
       const segments = settings.target_segments.length > 0 
         ? settings.target_segments 
-        : DEFAULT_AUTOMATION_SETTINGS.target_segments;
+        : defaultProfilePreset.target_segments;
       const cities = settings.target_cities.length > 0 
         ? settings.target_cities 
-        : DEFAULT_AUTOMATION_SETTINGS.target_cities;
+        : defaultProfilePreset.target_cities;
 
       const existingPhones = new Set(leads.map(l => toDialablePhone(l.phone)));
       const freshLeadsToInsert: AutomationLead[] = [];
       const triedCombinations = new Set<string>();
+      const learningState = await getAILearningState().catch(() => undefined);
 
-      // Tenta até 3 combinações de segmento/cidade para atingir exatamente a quantidade necessária
+      // Tenta até 3 combinações inteligentes (priorizando maior taxa de conversão e expandindo sub-nichos)
       for (let attempt = 0; attempt < 3 && freshLeadsToInsert.length < targetBatchSize; attempt++) {
-        const chosenSegment = segments[Math.floor(Math.random() * segments.length)];
-        const chosenCity = cities[Math.floor(Math.random() * cities.length)];
+        const smartTarget = await selectNextSmartMiningTarget({
+          profile: activeProfile,
+          segments,
+          cities,
+          leads,
+          triedInCurrentRun: triedCombinations
+        });
+
+        const chosenSegment = smartTarget.segment;
+        const chosenCity = smartTarget.city;
+        const expandedQuery = smartTarget.expandedQuery;
         const comboKey = `${chosenSegment}|${chosenCity}`;
-        if (triedCombinations.has(comboKey) && segments.length * cities.length > 1) {
-          continue;
-        }
         triedCombinations.add(comboKey);
 
-        await addAutomationLog('search', `🔍 Minerando leads no Google (${freshLeadsToInsert.length}/${targetBatchSize}): "${chosenSegment}" em "${chosenCity}" (necessários para completar meta diária de ${dailyTarget}/dia)...`);
+        const cityParts = chosenCity.split(',').map(p => p.trim());
+        const cleanCityName = cityParts[0] || chosenCity;
+        const cleanStateCode = cityParts[1] || 'SP';
 
-        const serpResult = await scrapeSerpAPI(chosenSegment, chosenCity, 'Brasil');
+        await addAutomationLog(
+          'search',
+          `🔍 Mineração Adaptativa [${activeProfile.toUpperCase()}] (${freshLeadsToInsert.length}/${targetBatchSize}): buscando variação "${expandedQuery}" em "${chosenCity}" (${smartTarget.reason})...`
+        );
+
+        const serpResult = await scrapeSerpAPI(chosenSegment, chosenCity, 'Brasil', {
+          customQuery: expandedQuery
+        });
         const validLeads = await filterLeadsWithWhatsApp(serpResult.leads);
 
-        for (const scraped of validLeads) {
+        // Classifica e filtra candidatos conforme o perfil ativo (Sal Industrial vs Tech Studio)
+        const rankedLeads = [...validLeads]
+          .map(scraped => {
+            if (activeProfile === 'sergio') {
+              const indScore = calculateIndustryScore(
+                scraped.name,
+                scraped.category || chosenSegment,
+                '',
+                [chosenSegment],
+                '',
+                learningState
+              );
+              return { scraped, score: indScore.score };
+            } else {
+              const digScore = computeAdaptiveGustavoScore(scraped, learningState);
+              return { scraped, score: digScore };
+            }
+          })
+          .filter(item => activeProfile === 'sergio' ? item.score >= 25 : item.score >= 15)
+          .sort((a, b) => b.score - a.score);
+
+        let addedInThisCombo = 0;
+
+        for (const { scraped } of rankedLeads) {
           if (!scraped.whatsapp) continue;
           const norm = toDialablePhone(scraped.whatsapp);
           if (!norm || existingPhones.has(norm) || isBlacklistedPhone(norm) || isBlacklistedPhone(scraped.whatsapp) || isWhatsAppGroup(norm) || isWhatsAppGroup(scraped.whatsapp)) {
@@ -1456,8 +1504,8 @@ async function executeAutomationCycleInternal(options: {
             id: randomUUID(),
             company_name: scraped.name,
             phone: norm,
-            city: scraped.city || chosenCity,
-            state: 'SP',
+            city: cleanCityName,
+            state: cleanStateCode,
             segment: chosenSegment,
             source: 'google_serpapi',
             status: 'pending',
@@ -1468,8 +1516,16 @@ async function executeAutomationCycleInternal(options: {
 
           existingPhones.add(norm);
           freshLeadsToInsert.push(newLead);
+          addedInThisCombo++;
           if (freshLeadsToInsert.length >= targetBatchSize) break;
         }
+
+        await recordMiningOutcome({
+          profile: activeProfile,
+          segment: chosenSegment,
+          city: chosenCity,
+          freshLeadsFound: addedInThisCombo
+        }).catch(() => {});
       }
 
       if (freshLeadsToInsert.length > 0) {
@@ -1478,13 +1534,13 @@ async function executeAutomationCycleInternal(options: {
         inMemoryLeads = [...freshLeadsToInsert, ...inMemoryLeads];
         await saveLeadsToSupabaseWithRetry(freshLeadsToInsert);
 
-        await addAutomationLog('search', `✅ ${searchedCount} leads minerados com sucesso (fila: ${pendingLeads.length + searchedCount} pendentes, ${metrics.minedToday + searchedCount}/${dailyTarget} minerados hoje).`);
+        await addAutomationLog('search', `✅ ${searchedCount} leads de alto potencial minerados com sucesso (fila: ${pendingLeads.length + searchedCount} pendentes, ${metrics.minedToday + searchedCount}/${dailyTarget} minerados hoje).`);
         leads = await getAutomationLeads();
         pendingLeads = leads.filter(l => l.status === 'pending' && !isBlacklistedPhone(l.phone));
         metrics = await getAutomationMetrics();
       } else {
         gAuto.__lastEmptySearchTimestamp = Date.now();
-        await addAutomationLog('system', `Nenhum novo lead inédito encontrado nesta varredura. Tentará novamente em 1 minuto.`);
+        await addAutomationLog('system', `Nenhum novo lead inédito nesta varredura. O motor adaptativo rotacionará automaticamente para a próxima variação de busca.`);
       }
     } catch (searchErr: any) {
       gAuto.__lastEmptySearchTimestamp = Date.now();

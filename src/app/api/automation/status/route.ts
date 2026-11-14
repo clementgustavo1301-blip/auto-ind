@@ -15,6 +15,7 @@ import { getWhatsAppQueue, getWhatsAppStatus, setDetectedAppOrigin, updateWhatsA
 import { isSamePhone } from '@/lib/phone';
 import { syncInboundWhatsAppMessages } from '@/lib/aiSdr';
 import { getRecentQualifiedAlerts } from '@/lib/pushNotifications';
+import { getAILearningSummary } from '@/lib/aiLearning';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,13 @@ export async function GET(request: Request) {
 
     const nextSchedule = calculateNextDispatchSchedule(settings, leads, metrics);
     const currentlyTyping = getCurrentlyTyping();
+    const activeProfile: 'gustavo' | 'sergio' = settings?.profile === 'sergio' ? 'sergio' : 'gustavo';
+    const aiLearning = await getAILearningSummary(
+      activeProfile,
+      leads,
+      settings?.target_segments || [],
+      settings?.target_cities || []
+    ).catch(() => null);
 
     return NextResponse.json({
       settings,
@@ -75,7 +83,8 @@ export async function GET(request: Request) {
       currently_typing: currentlyTyping,
       whatsapp_queue: waQueue || [],
       whatsapp_status: waStatus,
-      qualified_alerts: qualifiedAlerts || []
+      qualified_alerts: qualifiedAlerts || [],
+      ai_learning: aiLearning
     }, {
       headers: { 'Cache-Control': 'no-store' }
     });

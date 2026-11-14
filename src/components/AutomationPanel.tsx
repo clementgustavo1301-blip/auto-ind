@@ -41,6 +41,7 @@ import {
   AutomationMetrics, 
   AutomationMessage, 
   AutomationLeadStatus,
+  AILearningSummary,
   Lead,
   IndustrialLead
 } from '@/types';
@@ -251,6 +252,14 @@ export function AutomationPanel({ initialLeads = [], focusQualifiedPhone }: Auto
   const [newSegmentInput, setNewSegmentInput] = useState('');
   const [newCityInput, setNewCityInput] = useState('');
 
+  // Estado do Cérebro Evolutivo da IA & Mineração Adaptativa
+  const [aiLearning, setAiLearning] = useState<AILearningSummary | null>(null);
+  const [isBrainExpanded, setIsBrainExpanded] = useState(false);
+  const [customRuleSegment, setCustomRuleSegment] = useState('');
+  const [customRuleLesson, setCustomRuleLesson] = useState('');
+  const [customRuleReply, setCustomRuleReply] = useState('');
+  const [isSavingCustomRule, setIsSavingCustomRule] = useState(false);
+
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
   // Carrega status completo do backend
@@ -283,6 +292,9 @@ export function AutomationPanel({ initialLeads = [], focusQualifiedPhone }: Auto
           }
         }
         setCurrentlyTyping(data.currently_typing || null);
+        if (data.ai_learning) {
+          setAiLearning(data.ai_learning);
+        }
         if (Array.isArray(data.qualified_alerts) && data.qualified_alerts.length > 0 && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('leadcore:qualified-alerts', { detail: data.qualified_alerts }));
         }
@@ -1311,6 +1323,234 @@ export function AutomationPanel({ initialLeads = [], focusQualifiedPhone }: Auto
             Prontos para fechamento humano
           </div>
         </button>
+      </div>
+
+      {/* 3.5 CÉREBRO EVOLUTIVO DA IA & MINERAÇÃO ADAPTATIVA (SAL + GUSTAVO) */}
+      <div className="bg-zinc-950 border-4 border-zinc-950 shadow-[6px_6px_0_0_#18181B] font-mono">
+        <div className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 bg-[#E5FF00] text-zinc-950 border-2 border-zinc-950 flex items-center justify-center shrink-0 font-black">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-black uppercase text-[#E5FF00] tracking-wider">
+                  🧠 Cérebro Evolutivo da IA & Mineração Inteligente
+                </span>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/50">
+                  Nível {aiLearning?.intelligenceLevel ?? 20}% • Aprendizado Contínuo Ativo
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Aprende a cada cliente atendido ({aiLearning?.totalInteractionsAnalyzed ?? 0} interações analisadas, {aiLearning?.winningPatternsCount ?? 0} padrões vencedores, {aiLearning?.humanStyleCount ?? 0} respostas humanas absorvidas) e aprimora as buscas do {settings?.profile === 'sergio' ? 'Sal Industrial (Sérgio)' : 'Studio (Gustavo)'}.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playMechanicalClick('secondary');
+              setIsBrainExpanded(prev => !prev);
+            }}
+            className="px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-[#E5FF00] border-2 border-[#E5FF00]/60 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-colors"
+          >
+            <span>{isBrainExpanded ? 'Ocultar Inteligência' : 'Ver Aprendizados & Mineração'}</span>
+            <ChevronRight className={`w-4 h-4 transition-transform ${isBrainExpanded ? 'rotate-90' : ''}`} />
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {isBrainExpanded && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="border-t-2 border-zinc-800 p-3.5 sm:p-5 space-y-5 overflow-hidden bg-zinc-900/50"
+            >
+              {/* Grid Superior: Ranking de Segmentos + Expansão de Queries */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Coluna 1: Performance e Prioridade Adaptativa por Segmento */}
+                <div className="bg-zinc-950 border-2 border-zinc-800 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <span className="text-xs font-black uppercase text-[#E5FF00]">
+                      🎯 Ranking Adaptativo de Nichos ({settings?.profile === 'sergio' ? 'Sal / Indústrias' : 'Gustavo / Presença Digital'})
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Prioridade Automática</span>
+                  </div>
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {(aiLearning?.topSegments || []).map(seg => (
+                      <div key={seg.segment} className="bg-zinc-900 border border-zinc-800 p-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-zinc-100 truncate">{seg.segment}</div>
+                          <div className="text-[10px] text-zinc-400">
+                            {seg.dispatchedCount} abordados • {seg.repliedCount} resp ({seg.replyRate}%) • <strong className="text-amber-400">{seg.qualifiedCount} qualif.</strong>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 bg-[#E5FF00]/15 border border-[#E5FF00]/50 text-[#E5FF00] text-[10px] font-black shrink-0">
+                          Score {seg.priorityScore}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Coluna 2: Próximas Queries Expandidas (Anti-Saturação) */}
+                <div className="bg-zinc-950 border-2 border-zinc-800 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <span className="text-xs font-black uppercase text-emerald-400">
+                      🔍 Auto-Aprimoramento de Buscas (Próximas Sub-Queries)
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Rotação Anti-Repetição</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Para nunca repetir os mesmos resultados rasos no Google Maps, o minerador expande cada segmento automaticamente em sub-nichos de alta conversão:
+                  </p>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {(aiLearning?.activeQueryExpansions || []).map(exp => (
+                      <div key={exp.baseSegment} className="bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-zinc-400 truncate">{exp.baseSegment}:</span>
+                        <span className="text-emerald-300 font-bold truncate">
+                          → &quot;{exp.nextExpandedQuery}&quot; (#{exp.variantIndex + 1})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Grid Inferior: Lições Aprendidas com Clientes + Ensinar Nova Regra */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Histórico de Aprendizado Real */}
+                <div className="bg-zinc-950 border-2 border-zinc-800 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <span className="text-xs font-black uppercase text-amber-400">
+                      📚 Últimas Lições Aprendidas com Clientes & Operador
+                    </span>
+                    <span className="text-[10px] text-zinc-400">{aiLearning?.recentInsights?.length || 0} ativas</span>
+                  </div>
+                  {(!aiLearning?.recentInsights || aiLearning.recentInsights.length === 0) ? (
+                    <div className="text-xs text-zinc-500 py-4 text-center">
+                      Conforme os clientes respondem no WhatsApp ou você envia mensagens manuais no chat, os padrões vencedores aparecem automaticamente aqui.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {aiLearning.recentInsights.map(item => (
+                        <div key={item.id} className="bg-zinc-900 border border-zinc-800 p-2.5 text-xs flex items-start justify-between gap-2">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 border ${
+                                item.type === 'winning_dialog'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : item.type === 'human_style'
+                                  ? 'bg-[#E5FF00]/20 text-[#E5FF00] border-[#E5FF00]/40'
+                                  : item.type === 'custom_rule'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                  : 'bg-zinc-800 text-zinc-300 border-zinc-700'
+                              }`}>
+                                {item.type === 'winning_dialog'
+                                  ? '🔥 Conversão Real'
+                                  : item.type === 'human_style'
+                                  ? '👤 Estilo Humano'
+                                  : item.type === 'custom_rule'
+                                  ? '📌 Regra Ensinada'
+                                  : item.type === 'objection_pattern'
+                                  ? '🛡️ Objeção Mapeada'
+                                  : '💡 Dúvida do Nicho'}
+                              </span>
+                              <span className="text-[10px] text-zinc-400 font-bold">{item.segment}</span>
+                            </div>
+                            <p className="text-zinc-200 text-[11px] leading-snug">{item.lesson}</p>
+                            {item.effectiveResponse && (
+                              <p className="text-[10px] text-emerald-400 italic">
+                                Resposta modelo: &quot;{item.effectiveResponse}&quot;
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`/api/automation/learning?id=${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+                              fetchStatus();
+                            }}
+                            className="text-zinc-500 hover:text-red-400 p-1 cursor-pointer shrink-0"
+                            title="Remover aprendizado"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Formulário para Ensinar Diretriz / Resposta Campeã para a IA */}
+                <div className="bg-zinc-950 border-2 border-zinc-800 p-3.5 space-y-2.5">
+                  <div className="border-b border-zinc-800 pb-2">
+                    <span className="text-xs font-black uppercase text-[#E5FF00]">
+                      ➕ Ensinar Nova Diretriz ou Argumento para a IA ({settings?.profile === 'sergio' ? 'Sérgio / Sal' : 'Gustavo / Studio'})
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={customRuleSegment}
+                      onChange={e => setCustomRuleSegment(e.target.value)}
+                      placeholder="Segmento (ex: Clínicas, Tratamento de Água, ou deixe vazio p/ todos)"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 px-3 py-2 text-xs focus:outline-none focus:border-[#E5FF00]"
+                    />
+                    <input
+                      type="text"
+                      value={customRuleLesson}
+                      onChange={e => setCustomRuleLesson(e.target.value)}
+                      placeholder="O que a IA deve saber/fazer? (ex: Quando perguntarem pedido mínimo, diga que atendemos a partir de 1 tonelada)"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 px-3 py-2 text-xs focus:outline-none focus:border-[#E5FF00]"
+                    />
+                    <input
+                      type="text"
+                      value={customRuleReply}
+                      onChange={e => setCustomRuleReply(e.target.value)}
+                      placeholder="Exemplo de resposta ideal (opcional)"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 px-3 py-2 text-xs focus:outline-none focus:border-[#E5FF00]"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSavingCustomRule || !customRuleLesson.trim()}
+                      onClick={async () => {
+                        if (!customRuleLesson.trim()) return;
+                        setIsSavingCustomRule(true);
+                        try {
+                          const res = await fetch('/api/automation/learning', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              profile: settings?.profile || 'gustavo',
+                              segment: customRuleSegment.trim() || 'Todos os segmentos',
+                              lesson: customRuleLesson.trim(),
+                              effectiveResponse: customRuleReply.trim() || undefined
+                            })
+                          });
+                          if (res.ok) {
+                            const data = await res.json();
+                            if (data.summary) setAiLearning(data.summary);
+                            setCustomRuleSegment('');
+                            setCustomRuleLesson('');
+                            setCustomRuleReply('');
+                          }
+                        } finally {
+                          setIsSavingCustomRule(false);
+                        }
+                      }}
+                      className="w-full py-2.5 bg-[#E5FF00] hover:bg-[#d8f000] text-zinc-950 font-black text-xs uppercase border-2 border-zinc-950 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSavingCustomRule ? 'Salvando no Cérebro da IA...' : 'Salvar Aprendizado Permanente na IA'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* BANNER DE IMPORTAÇÃO DE LEADS DA BUSCA */}

@@ -94,3 +94,75 @@ export interface AutomationMetrics {
   pendingInQueue: number;
   totalInPipeline: number;
 }
+
+export interface AILearnedInsight {
+  id: string;
+  profile: 'gustavo' | 'sergio';
+  type: 'winning_dialog' | 'objection_pattern' | 'human_style' | 'segment_insight' | 'custom_rule';
+  segment: string;
+  city?: string;
+  clientMessage: string;
+  effectiveResponse?: string;
+  lesson: string;
+  outcome: 'qualified' | 'disqualified' | 'chatting' | 'human_takeover';
+  created_at: string;
+}
+
+export interface SegmentPerformanceStats {
+  segment: string;
+  profile: 'gustavo' | 'sergio';
+  minedCount: number;
+  dispatchedCount: number;
+  repliedCount: number;
+  qualifiedCount: number;
+  disqualifiedCount: number;
+  replyRate: number;
+  qualificationRate: number;
+  priorityScore: number;
+}
+
+export interface CityPerformanceStats {
+  city: string;
+  profile: 'gustavo' | 'sergio';
+  dispatchedCount: number;
+  repliedCount: number;
+  qualifiedCount: number;
+  priorityScore: number;
+}
+
+export interface AILearningState {
+  totalInteractionsAnalyzed: number;
+  learnedInsights: AILearnedInsight[];
+  humanStyleExamples: Array<{
+    id: string;
+    profile: 'gustavo' | 'sergio';
+    segment: string;
+    leadQuestion: string;
+    humanReply: string;
+    created_at: string;
+  }>;
+  queryVariantCursor: Record<string, number>;
+  exhaustedCombos: Record<string, { lastEmptyAt: number; emptyStreak: number; totalMined: number }>;
+  segmentBoosts: Record<string, number>;
+  keywordBoosts: Record<string, number>;
+  updated_at: string;
+}
+
+export interface AILearningSummary {
+  intelligenceLevel: number;
+  totalInteractionsAnalyzed: number;
+  winningPatternsCount: number;
+  humanStyleCount: number;
+  objectionsLearnedCount: number;
+  customRulesCount: number;
+  recentInsights: AILearnedInsight[];
+  topSegments: SegmentPerformanceStats[];
+  topCities: CityPerformanceStats[];
+  activeQueryExpansions: Array<{
+    profile: 'gustavo' | 'sergio';
+    baseSegment: string;
+    nextExpandedQuery: string;
+    variantIndex: number;
+  }>;
+}
+
