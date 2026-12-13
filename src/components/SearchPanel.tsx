@@ -1,12 +1,29 @@
 'use client';
 
-import { Search, MapPin, Building2, Zap, Globe } from 'lucide-react';
 import { useState } from 'react';
+import { Building2, Check, Globe, MapPin, RefreshCw, Search, X, Zap } from 'lucide-react';
 
 interface SearchPanelProps {
-  onSearch: (params: { category: string; city: string; country: string; source: string; noSite?: string }) => void;
+  onSearch: (params: {
+    category: string;
+    city: string;
+    country: string;
+    source: string;
+    noSite?: string;
+  }) => void;
   isLoading: boolean;
 }
+
+const QUICK_NICHES = [
+  'Clínicas de Estética',
+  'Odontologia',
+  'Restaurantes',
+  'Advocacia',
+  'Academias',
+  'Oficinas Mecânicas',
+  'Imobiliárias',
+  'Arquitetura',
+];
 
 export function SearchPanel({ onSearch, isLoading }: SearchPanelProps) {
   const [category, setCategory] = useState('');
@@ -17,57 +34,65 @@ export function SearchPanel({ onSearch, isLoading }: SearchPanelProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!category || !city || !country) return;
-    onSearch({ category, city, country, source, ...(noSite ? { noSite: 'true' } : {}) });
+    if (!category.trim() || !city.trim() || !country.trim()) return;
+    onSearch({
+      category: category.trim(),
+      city: city.trim(),
+      country: country.trim(),
+      source,
+      ...(noSite ? { noSite: 'true' } : {}),
+    });
   };
 
   return (
-    <div className="bg-white border-4 border-zinc-950 p-4 sm:p-6 md:p-10 shadow-[6px_6px_0_0_#18181B] md:shadow-[12px_12px_0_0_#18181B] relative mt-3 md:mt-0">
-      <div className="absolute -top-4 right-2 md:-top-5 md:-right-5 bg-[#E5FF00] border-3 md:border-4 border-zinc-950 shadow-[3px_3px_0_0_#18181B] md:shadow-[4px_4px_0_0_#18181B] px-3 py-1 md:px-4 md:py-2 font-mono font-black text-xs md:text-sm uppercase lg:rotate-3 z-10 transition-transform hover:rotate-0">
-        Query Engine
-      </div>
-      
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 sm:gap-7 lg:gap-10 w-full pt-2 md:pt-0">
-        {/* Source Selector */}
-        <div className="grid grid-cols-2 w-full border-3 md:border-4 border-zinc-950">
-          <button
-            type="button"
-            onClick={() => setSource('osm')}
-            className={`min-h-[48px] py-2.5 px-2 sm:px-4 font-mono font-black text-xs sm:text-sm uppercase tracking-tight sm:tracking-wider flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 transition-all cursor-pointer ${
-              source === 'osm'
-                ? 'bg-zinc-950 text-[#E5FF00]'
-                : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700'
-            }`}
-          >
-            <span className="flex items-center gap-1.5">
-              <Globe size={15} strokeWidth={3} className="shrink-0" />
-              <span>OpenStreetMap</span>
-            </span>
-            <span className="text-[9px] sm:text-[10px] opacity-70">FREE</span>
-          </button>
+    <div className="bg-white border border-zinc-200">
+      {/* Barra Superior de Fonte & Filtro */}
+      <div className="px-4 sm:px-5 py-3 border-b border-zinc-200 bg-[#fafaf9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex border border-zinc-300 bg-white w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setSource('serpapi')}
-            className={`min-h-[48px] py-2.5 px-2 sm:px-4 font-mono font-black text-xs sm:text-sm uppercase tracking-tight sm:tracking-wider flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 transition-all border-l-3 md:border-l-4 border-zinc-950 cursor-pointer ${
+            className={`flex-1 sm:flex-initial min-h-[40px] px-3.5 py-1.5 font-mono text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               source === 'serpapi'
-                ? 'bg-zinc-950 text-[#E5FF00]'
-                : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700'
+                ? 'bg-zinc-950 text-[#d9f500]'
+                : 'bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950'
             }`}
           >
-            <span className="flex items-center gap-1.5">
-              <Zap size={15} strokeWidth={3} className="shrink-0" />
-              <span>Google Maps</span>
+            <Zap size={13} strokeWidth={2.4} className="shrink-0" />
+            <span>Google Maps</span>
+            <span
+              className={`text-[10px] tabular-nums ${
+                source === 'serpapi' ? 'text-zinc-300' : 'text-zinc-400'
+              }`}
+            >
+              250/mês
             </span>
-            <span className="text-[9px] sm:text-[10px] opacity-70">250/MÊS</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSource('osm')}
+            className={`flex-1 sm:flex-initial min-h-[40px] px-3.5 py-1.5 font-mono text-xs font-semibold flex items-center justify-center gap-2 border-l border-zinc-300 transition-colors cursor-pointer ${
+              source === 'osm'
+                ? 'bg-zinc-950 text-[#d9f500]'
+                : 'bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950'
+            }`}
+          >
+            <Globe size={13} strokeWidth={2.4} className="shrink-0" />
+            <span>OpenStreetMap</span>
+            <span
+              className={`text-[10px] ${source === 'osm' ? 'text-zinc-300' : 'text-zinc-400'}`}
+            >
+              Gratuito
+            </span>
           </button>
         </div>
 
-        {/* Filtro: sem site */}
+        {/* Toggle: Apenas sem site */}
         <label
-          className={`min-h-[48px] flex items-center gap-2.5 sm:gap-3 cursor-pointer select-none border-3 md:border-4 py-2.5 px-3.5 sm:px-5 font-mono font-black text-xs sm:text-sm uppercase tracking-wide sm:tracking-wider transition-all ${
+          className={`min-h-[40px] px-3.5 py-1.5 border font-mono text-xs font-semibold flex items-center gap-2.5 cursor-pointer select-none transition-colors ${
             noSite
-              ? 'bg-red-600 text-white border-red-600 shadow-[4px_4px_0_0_#991b1b]'
-              : 'bg-zinc-100 text-zinc-500 border-zinc-300 hover:border-zinc-400'
+              ? 'bg-red-50 text-red-800 border-red-500'
+              : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-900'
           }`}
         >
           <input
@@ -76,69 +101,138 @@ export function SearchPanel({ onSearch, isLoading }: SearchPanelProps) {
             onChange={(e) => setNoSite(e.target.checked)}
             className="sr-only"
           />
-          <div className={`w-5 h-5 border-2 flex items-center justify-center shrink-0 transition-all ${
-            noSite ? 'bg-white border-white' : 'border-zinc-400 bg-transparent'
-          }`}>
-            {noSite && <span className="text-red-600 font-black text-xs">✓</span>}
-          </div>
-          <span className="flex flex-wrap items-center gap-1.5">
-            <span>Apenas sem site</span>
-            <span className="text-[10px] opacity-75">(OPORTUNIDADES)</span>
+          <span
+            className={`w-4 h-4 border flex items-center justify-center shrink-0 transition-colors ${
+              noSite ? 'bg-red-600 border-red-600 text-white' : 'border-zinc-400 bg-white'
+            }`}
+          >
+            {noSite && <Check size={11} strokeWidth={3} />}
+          </span>
+          <span>Apenas sem site</span>
+          <span className="text-[10px] uppercase tracking-wider opacity-75 hidden sm:inline">
+            Oportunidades
           </span>
         </label>
+      </div>
 
-        <div className="flex flex-col md:flex-row gap-5 sm:gap-7 lg:gap-10 items-stretch md:items-end w-full">
-          <div className="flex-1 w-full flex flex-col gap-2 sm:gap-3">
-            <label className="font-mono font-bold uppercase text-xs sm:text-sm tracking-widest text-zinc-950 flex items-center gap-2">
-              <Building2 size={18} strokeWidth={3} /> Alvo / Nicho
+      {/* Formulário Principal */}
+      <form onSubmit={handleSubmit} className="p-4 sm:p-5 flex flex-col gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+          {/* Alvo / Nicho */}
+          <div className="md:col-span-5 flex flex-col gap-1.5">
+            <label
+              htmlFor="local-niche"
+              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 flex items-center gap-1.5"
+            >
+              <Building2 size={13} strokeWidth={2.2} />
+              <span>Alvo / Nicho</span>
+            </label>
+            <div className="relative">
+              <input
+                id="local-niche"
+                type="text"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Ex: Clínicas de Estética, Restaurantes..."
+                className="w-full min-h-[46px] pl-3.5 pr-9 py-2.5 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+                required
+              />
+              {category && (
+                <button
+                  type="button"
+                  onClick={() => setCategory('')}
+                  aria-label="Limpar nicho"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Cidade */}
+          <div className="md:col-span-3 flex flex-col gap-1.5">
+            <label
+              htmlFor="local-city"
+              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 flex items-center gap-1.5"
+            >
+              <MapPin size={13} strokeWidth={2.2} />
+              <span>Cidade</span>
             </label>
             <input
+              id="local-city"
               type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="EX: RESTAURANTES"
-              className="w-full bg-zinc-50 border-3 md:border-4 border-zinc-950 text-zinc-950 rounded-none py-3.5 px-4 md:py-4 md:px-5 focus:outline-none focus:bg-[#E5FF00]/20 focus:ring-4 focus:ring-zinc-950/20 transition-all font-bold placeholder:text-zinc-400 placeholder:font-mono text-base sm:text-lg md:text-xl"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Ex: Chapecó"
+              className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
               required
             />
           </div>
 
-          <div className="flex-1 w-full flex flex-col gap-2 sm:gap-3">
-            <label className="font-mono font-bold uppercase text-xs sm:text-sm tracking-widest text-zinc-950 flex items-center gap-2">
-              <MapPin size={18} strokeWidth={3} /> Localização
+          {/* País */}
+          <div className="md:col-span-2 flex flex-col gap-1.5">
+            <label
+              htmlFor="local-country"
+              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600"
+            >
+              País
             </label>
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-               <input
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="CIDADE"
-                  className="col-span-2 w-full bg-zinc-50 border-3 md:border-4 border-zinc-950 text-zinc-950 rounded-none py-3.5 px-3.5 md:py-4 md:px-5 focus:outline-none focus:bg-[#E5FF00]/20 focus:ring-4 focus:ring-zinc-950/20 transition-all font-bold placeholder:text-zinc-400 placeholder:font-mono text-base sm:text-lg md:text-xl"
-                  required
-                />
-                <input
-                  type="text"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  placeholder="PAÍS"
-                  className="col-span-1 w-full bg-zinc-50 border-3 md:border-4 border-zinc-950 text-zinc-950 rounded-none py-3.5 px-3 md:py-4 md:px-5 focus:outline-none focus:bg-[#E5FF00]/20 focus:ring-4 focus:ring-zinc-950/20 transition-all font-bold placeholder:text-zinc-400 placeholder:font-mono text-base sm:text-lg md:text-xl"
-                  required
-                />
-            </div>
+            <input
+              id="local-country"
+              type="text"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              placeholder="Brasil"
+              className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+              required
+            />
           </div>
 
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full md:w-auto mt-1 md:mt-0 bg-[#E5FF00] text-zinc-950 font-black text-xl md:text-2xl uppercase tracking-wider border-4 border-zinc-950 py-3.5 px-8 md:py-4 md:px-10 shadow-[5px_5px_0_0_#18181B] md:shadow-[8px_8px_0_0_#18181B] hover:shadow-none hover:translate-y-1 hover:translate-x-1 active:translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed min-h-[60px] md:h-[76px] flex items-center justify-center gap-3 md:gap-4 group cursor-pointer"
-          >
-            {isLoading ? (
-              <span className="font-mono text-base md:text-lg tracking-widest animate-pulse">PROCESSANDO...</span>
-            ) : (
-              <>
-                Extrair <Search strokeWidth={4} size={24} className="group-hover:rotate-12 transition-transform" />
-              </>
-            )}
-          </button>
+          {/* CTA Extrair */}
+          <div className="md:col-span-2">
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="btn-swiss w-full min-h-[46px] px-4 py-2.5 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-bold text-xs uppercase tracking-[0.1em] border border-zinc-950 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <>
+                  <RefreshCw size={15} className="animate-spin shrink-0" />
+                  <span>Buscando...</span>
+                </>
+              ) : (
+                <>
+                  <Search size={15} strokeWidth={2.5} className="shrink-0" />
+                  <span>Extrair</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Atalhos Rápidos de Nicho */}
+        <div className="pt-3 border-t border-zinc-100 flex items-center gap-1.5 flex-wrap">
+          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-zinc-400 mr-1">
+            Atalhos:
+          </span>
+          {QUICK_NICHES.map((niche) => {
+            const isSelected = category.toLowerCase() === niche.toLowerCase();
+            return (
+              <button
+                key={niche}
+                type="button"
+                onClick={() => setCategory(niche)}
+                className={`px-2.5 py-1 text-[11px] font-medium border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#d9f500] text-zinc-950 border-zinc-950 font-semibold'
+                    : 'bg-[#f5f5f3] text-zinc-600 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
+                }`}
+              >
+                {niche}
+              </button>
+            );
+          })}
         </div>
       </form>
     </div>

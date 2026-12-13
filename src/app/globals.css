@@ -1,8 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --canvas: #f5f5f3;
+  --surface: #ffffff;
+  --surface-muted: #f0f0ec;
+  --ink: #111113;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
+  --hairline: #e4e4e7;
+  --hairline-strong: #d4d4d8;
+  --accent-lime: #d9f500;
+  --accent-lime-hover: #cbe600;
+  --accent-wa: #16a34a;
+  --accent-wa-bright: #25d366;
+  --accent-amber: #d97706;
+  --accent-danger: #dc2626;
+  --ease-swiss: cubic-bezier(0.22, 1, 0.36, 1);
+  --background: var(--canvas);
+  --foreground: var(--ink);
 }
 
 @theme inline {
@@ -14,11 +29,17 @@
 
 html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tabular numbers for telemetry, phones, CNPJs, scores, timers */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Safe area para barra inferior fixa em celulares com notch/home bar */
@@ -26,75 +47,87 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Scrollbar Brutalista Compacta */
+/* Scrollbar Industrial Suíça Fina */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #f4f4f5;
+  background: #f0f0ec;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #18181b;
+  background: #a1a1aa;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #111113;
 }
 
 /* ==========================================================================
-   NEO-BRUTALIST MOTION DESIGN SYSTEM (Curva Mecânica & Micro-interações)
+   SWISS INDUSTRIAL MOTION & MICRO-INTERACTIONS
    ========================================================================== */
 
-:root {
-  --ease-brutal: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Botão Tátil Mecânico: pressiona nos eixos X/Y (4px, 4px) e colapsa a sombra a zero */
-.btn-tactile-4 {
+.btn-swiss {
   transition:
-    transform 160ms var(--ease-brutal),
-    box-shadow 160ms var(--ease-brutal),
-    background-color 160ms var(--ease-brutal);
-  will-change: transform, box-shadow;
+    transform 140ms var(--ease-swiss),
+    background-color 140ms var(--ease-swiss),
+    border-color 140ms var(--ease-swiss),
+    color 140ms var(--ease-swiss);
 }
-.btn-tactile-4:active:not(:disabled) {
-  transform: translate(4px, 4px) !important;
-  box-shadow: 0px 0px 0px 0px #18181b !important;
+.btn-swiss:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
-/* Botão Tátil para sombras de 6px */
+/* Compatibilidade com classes táteis existentes */
+.btn-tactile-4,
 .btn-tactile-6 {
   transition:
-    transform 180ms var(--ease-brutal),
-    box-shadow 180ms var(--ease-brutal),
-    background-color 180ms var(--ease-brutal);
-  will-change: transform, box-shadow;
+    transform 150ms var(--ease-swiss),
+    background-color 150ms var(--ease-swiss),
+    border-color 150ms var(--ease-swiss),
+    color 150ms var(--ease-swiss);
 }
+.btn-tactile-4:active:not(:disabled),
 .btn-tactile-6:active:not(:disabled) {
-  transform: translate(4px, 4px) !important;
-  box-shadow: 0px 0px 0px 0px #18181b !important;
+  transform: translateY(1px);
 }
 
-/* Pulsação contínua na borda a cada 1,2s para a etiqueta «✍️ DIGITANDO...» */
+/* Skeleton Shimmer Real */
+@keyframes swiss-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-swiss-shimmer {
+  animation: swiss-shimmer 1.4s var(--ease-swiss) infinite;
+}
+
+/* Pulsação sutil na borda para o estado "Digitando..." */
 @keyframes typing-border-pulse {
   0%, 100% {
-    border-color: #059669;
-    box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.65);
+    border-color: #16a34a;
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.35);
   }
   50% {
-    border-color: #25D366;
-    box-shadow: 0 0 0 5px rgba(37, 211, 102, 0);
+    border-color: #25d366;
+    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0);
   }
 }
 
 .animate-typing-border-pulse {
-  animation: typing-border-pulse 1.2s var(--ease-brutal) infinite;
+  animation: typing-border-pulse 1.2s var(--ease-swiss) infinite;
 }
 
-/* Scale Bounce (1.0 -> 1.08 -> 1.0) no emblema «✅ ENVIADO» */
+/* Scale Bounce no emblema "Enviado" */
 @keyframes sent-scale-bounce {
   0% {
     transform: scale(1);
   }
   45% {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
   100% {
     transform: scale(1);
@@ -102,10 +135,10 @@ body {
 }
 
 .animate-sent-bounce {
-  animation: sent-scale-bounce 240ms var(--ease-brutal) forwards;
+  animation: sent-scale-bounce 220ms var(--ease-swiss) forwards;
 }
 
-/* Onda sinusoidal contínua para «Digitando •••» (desfasamento de 150ms) */
+/* Onda sinusoidal contínua para «Digitando •••» */
 @keyframes whatsapp-sine-wave {
   0%, 100% {
     transform: translateY(0px);
@@ -130,7 +163,7 @@ body {
   animation-delay: 300ms;
 }
 
-/* Cursor verde em bloco a piscar a um ritmo constante de 500ms */
+/* Cursor em bloco a piscar a 500ms */
 @keyframes block-cursor-blink {
   0%, 49% {
     opacity: 1;
@@ -144,35 +177,38 @@ body {
   animation: block-cursor-blink 500ms steps(2, start) infinite;
 }
 
-/* Flash amarelo-claro ao selecionar um Modelo de Alta Resposta */
+/* Flash sutil ao selecionar modelo de mensagem */
 @keyframes template-yellow-flash {
   0% {
-    background-color: #fef08a;
+    background-color: #f4ff99;
   }
-  35% {
-    background-color: rgba(229, 255, 0, 0.35);
+  40% {
+    background-color: rgba(217, 245, 0, 0.2);
   }
   100% {
-    background-color: #fafafa;
+    background-color: #fafaf9;
   }
 }
 
 .animate-template-flash {
-  animation: template-yellow-flash 250ms var(--ease-brutal) forwards;
+  animation: template-yellow-flash 260ms var(--ease-swiss) forwards;
 }
 
 /* Respeito à preferência de movimento reduzido */
 @media (prefers-reduced-motion: reduce) {
+  .btn-swiss,
   .btn-tactile-4,
   .btn-tactile-6,
+  .animate-swiss-shimmer,
   .animate-typing-border-pulse,
   .animate-sent-bounce,
   .animate-sine-dot-1,
   .animate-sine-dot-2,
-  .animate-sine-dot-3 {
+  .animate-sine-dot-3,
+  .animate-cursor-500,
+  .animate-template-flash {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
-

@@ -1,5 +1,10 @@
+'use client';
+
+import { motion, useReducedMotion } from 'framer-motion';
 import { Lead } from '../types';
-import { Globe, Instagram, MessageCircle, MapPin, ArrowUpRight, Search } from 'lucide-react';
+import { formatPhoneDisplay } from '@/lib/phone';
+import { CopyButton } from '@/components/ui/CopyButton';
+import { ArrowUpRight, Globe, Instagram, MapPin, MessageCircle, Search } from 'lucide-react';
 
 interface LeadCardProps {
   lead: Lead;
@@ -7,97 +12,152 @@ interface LeadCardProps {
 }
 
 export function LeadCard({ lead, index }: LeadCardProps) {
+  const prefersReducedMotion = useReducedMotion();
+
+  const cleanWebsiteLabel = lead.website
+    ? lead.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
+    : null;
+
+  const instagramHref = lead.instagram
+    ? lead.instagram.match(/^https?:\/\//)
+      ? lead.instagram
+      : lead.instagram.includes('instagram.com')
+      ? `https://${lead.instagram.replace(/^\/\//, '')}`
+      : `https://instagram.com/${lead.instagram.replace(/^@/, '').replace(/^\//, '').split(/[?/]/)[0]}`
+    : `https://www.google.com/search?q=${encodeURIComponent(`${lead.name} ${lead.city} instagram`)}`;
+
   return (
-    <article className="group relative bg-white border-4 border-zinc-950 p-4 sm:p-6 md:p-8 hover:bg-zinc-50 transition-colors shadow-[5px_5px_0_0_#18181B] md:shadow-[8px_8px_0_0_#18181B]">
-      {/* Brutalist Corner Motif */}
-      <div className="absolute top-0 right-0 w-11 h-11 sm:w-14 sm:h-14 border-l-4 border-b-4 border-zinc-950 flex items-center justify-center bg-[#E5FF00] font-black text-lg sm:text-2xl">
-        {String(index).padStart(2, '0')}
-      </div>
-      
-      <div className="flex flex-col h-full gap-4 sm:gap-6">
-        <header className="pr-11 sm:pr-14">
-          <h3 className="text-xl sm:text-2xl md:text-3xl font-black uppercase mb-2 sm:mb-3 text-zinc-950 leading-tight break-words">
-            {lead.name}
-          </h3>
-          <p className="font-mono text-xs sm:text-sm font-bold uppercase tracking-widest text-zinc-600 bg-zinc-100 inline-block px-2.5 py-1 border-2 border-zinc-950">
-            {lead.category}
-          </p>
-        </header>
-
-        <div className="flex flex-col gap-2 font-mono text-xs sm:text-base border-l-4 border-[#E5FF00] pl-3 sm:pl-4">
-          <div className="flex items-center gap-2.5 text-zinc-800 font-bold uppercase tracking-wide">
-            <MapPin size={18} strokeWidth={3} className="shrink-0" />
-            <span className="break-words">{lead.city}, {lead.country}</span>
+    <motion.article
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
+      className="group bg-white border border-zinc-200 hover:border-zinc-900 transition-colors p-5 flex flex-col justify-between gap-4"
+    >
+      {/* Topo: Nome, Categoria & Índice */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-950 leading-snug break-words">
+              {lead.name}
+            </h3>
+            <div className="flex items-center flex-wrap gap-2 mt-1.5">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-700 bg-[#f5f5f3] px-2 py-0.5 border border-zinc-200">
+                {lead.category}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
+                <MapPin size={13} strokeWidth={2.2} className="shrink-0 text-zinc-400" />
+                <span className="truncate">
+                  {lead.city}, {lead.country}
+                </span>
+              </span>
+            </div>
           </div>
+
+          <span className="font-mono text-xs font-bold tabular-nums px-2 py-1 bg-[#f5f5f3] border border-zinc-200 text-zinc-500 group-hover:bg-zinc-950 group-hover:text-[#d9f500] group-hover:border-zinc-950 transition-colors shrink-0">
+            {String(index).padStart(2, '0')}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-4 mt-auto pt-4 sm:pt-6 border-t-4 border-zinc-950">
-          {lead.website ? (
-            <a 
-              href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="flex-1 min-h-[48px] flex items-center justify-center gap-2 py-2.5 px-3 sm:px-4 bg-zinc-950 text-white font-black uppercase text-xs sm:text-base border-3 md:border-4 border-zinc-950 hover:bg-[#E5FF00] hover:text-zinc-950 transition-all shadow-[3px_3px_0_0_rgba(0,0,0,0.2)] active:translate-y-0.5"
-            >
-              <Globe size={18} strokeWidth={2.5} className="shrink-0" />
-              <span className="truncate">Website</span>
-              <ArrowUpRight size={16} strokeWidth={3} className="shrink-0" />
-            </a>
-          ) : (
-             <div className="flex-1 min-h-[48px] flex items-center justify-center gap-2 py-2.5 px-3 sm:px-4 bg-zinc-100 text-zinc-400 font-black uppercase text-xs sm:text-base border-3 md:border-4 border-zinc-200 cursor-not-allowed border-dashed">
-                <Globe size={18} strokeWidth={2.5} className="shrink-0" />
-                <span>Sem Site</span>
-             </div>
+        {/* Telemetria de Contato (Telefone & Website visíveis) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-zinc-100">
+          <div className="bg-[#f5f5f3] border border-zinc-200 px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                WhatsApp
+              </span>
+              <span
+                className={`block font-mono text-xs font-bold tabular-nums truncate mt-0.5 ${
+                  lead.whatsapp ? 'text-emerald-700' : 'text-zinc-400'
+                }`}
+              >
+                {lead.whatsapp ? formatPhoneDisplay(lead.whatsapp) : 'Indisponível'}
+              </span>
+            </div>
+            {lead.whatsapp && (
+              <CopyButton
+                value={lead.whatsapp}
+                toastMessage={`WhatsApp de ${lead.name} copiado`}
+                compact
+              />
+            )}
+          </div>
+
+          <div className="bg-[#f5f5f3] border border-zinc-200 px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                Presença Web
+              </span>
+              {cleanWebsiteLabel ? (
+                <span className="block font-mono text-xs font-medium text-zinc-800 truncate mt-0.5">
+                  {cleanWebsiteLabel}
+                </span>
+              ) : (
+                <span className="inline-block font-mono text-[11px] font-bold text-red-700 mt-0.5">
+                  Sem site · Oportunidade
+                </span>
+              )}
+            </div>
+            {lead.website && (
+              <CopyButton
+                value={lead.website}
+                toastMessage={`Website de ${lead.name} copiado`}
+                compact
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Ações Fitts' Law (>= 44px) */}
+      <div className="flex items-center gap-2 pt-3 border-t border-zinc-200">
+        {lead.whatsapp ? (
+          <a
+            href={`https://wa.me/${lead.whatsapp.replace(/\D/g, '')}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-swiss flex-1 min-h-[44px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+          >
+            <MessageCircle size={15} strokeWidth={2.4} className="shrink-0" />
+            <span>WhatsApp</span>
+          </a>
+        ) : (
+          <div className="flex-1 min-h-[44px] px-3.5 py-2 bg-zinc-100 text-zinc-400 border border-dashed border-zinc-300 font-mono text-xs uppercase flex items-center justify-center gap-2 cursor-not-allowed">
+            <MessageCircle size={15} className="shrink-0" />
+            <span>Sem WPP</span>
+          </div>
+        )}
+
+        {lead.website ? (
+          <a
+            href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-swiss min-h-[44px] px-3.5 py-2 bg-white hover:bg-zinc-950 text-zinc-900 hover:text-white border border-zinc-300 hover:border-zinc-950 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5"
+          >
+            <Globe size={14} strokeWidth={2.2} className="shrink-0" />
+            <span>Site</span>
+            <ArrowUpRight size={13} strokeWidth={2.4} className="shrink-0" />
+          </a>
+        ) : null}
+
+        <a
+          href={instagramHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={lead.instagram ? `Instagram: ${lead.instagram}` : 'Buscar Instagram no Google'}
+          aria-label={lead.instagram ? `Abrir Instagram de ${lead.name}` : `Buscar Instagram de ${lead.name}`}
+          className={`btn-swiss min-h-[44px] min-w-[44px] px-3 py-2 border font-mono text-xs font-semibold flex items-center justify-center gap-1.5 relative transition-colors ${
+            lead.instagram
+              ? 'bg-zinc-950 text-white border-zinc-950 hover:bg-zinc-800'
+              : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950 hover:text-zinc-950'
+          }`}
+        >
+          <Instagram size={16} strokeWidth={2.2} />
+          {!lead.instagram && (
+            <Search size={10} strokeWidth={2.75} className="text-zinc-400 -ml-0.5" />
           )}
-
-          <div className="flex gap-2.5 sm:gap-3 shrink-0">
-            {lead.instagram ? (
-              <a 
-                href={
-                  lead.instagram.match(/^https?:\/\//) 
-                    ? lead.instagram 
-                    : lead.instagram.includes('instagram.com') 
-                      ? `https://${lead.instagram.replace(/^\/\//, '')}` 
-                      : `https://instagram.com/${lead.instagram.replace(/^@/, '').replace(/^\//, '').split(/[?/]/)[0]}`
-                }
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-zinc-50 text-zinc-950 border-3 md:border-4 border-zinc-950 hover:bg-[#ff0066] hover:text-white transition-all shadow-[3px_3px_0_0_#18181B] active:translate-y-0.5"
-                title={`Instagram: ${lead.instagram}`}
-              >
-                <Instagram size={22} strokeWidth={2.5} />
-              </a>
-            ) : (
-              <a 
-                href={`https://www.google.com/search?q=${encodeURIComponent(lead.name + ' ' + lead.city + ' instagram')}`}
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#ff0066]/10 text-[#ff0066] border-3 md:border-4 border-[#ff0066] hover:bg-[#ff0066] hover:text-white transition-all shadow-[3px_3px_0_0_#cc0052] active:translate-y-0.5 relative"
-                title="Buscar Instagram no Google"
-              >
-                <Instagram size={20} strokeWidth={2.5} />
-                <Search size={11} strokeWidth={3} className="absolute -bottom-1 -right-1 bg-[#ff0066] text-white rounded-full p-0.5" />
-              </a>
-            )}
-
-            {lead.whatsapp ? (
-              <a 
-                href={`https://wa.me/${lead.whatsapp.replace(/\D/g, '')}`}
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#25D366] text-zinc-950 border-3 md:border-4 border-zinc-950 hover:bg-[#1ebe5d] hover:text-white transition-all shadow-[3px_3px_0_0_#18181B] active:translate-y-0.5"
-                title="WhatsApp"
-              >
-                <MessageCircle size={22} strokeWidth={2.5} />
-              </a>
-            ) : (
-               <div className="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-zinc-50 text-zinc-300 border-3 md:border-4 border-zinc-300 cursor-not-allowed border-dashed">
-                <MessageCircle size={22} />
-              </div>
-            )}
-          </div>
-        </div>
+        </a>
       </div>
-    </article>
+    </motion.article>
   );
 }

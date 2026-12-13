@@ -14,11 +14,9 @@ import {
   CheckCheck,
   Clock,
   Sliders,
-  Smartphone,
   Globe,
   Building2,
   MessageSquare,
-  Sparkles,
   Film,
   Search,
 } from 'lucide-react';
@@ -200,7 +198,6 @@ export function PromoVideoStudio() {
   };
 
   // Cálculos auxiliares por cena
-  const scene1Progress = Math.max(0, Math.min(1, currentTime / 7));
   const isButtonPressedScene1 = currentTime >= 4.4 && currentTime <= 5.2;
   const showShockwaveScene1 = currentTime >= 4.45 && currentTime <= 6.2;
 
@@ -220,37 +217,37 @@ export function PromoVideoStudio() {
   return (
     <div
       ref={containerRef}
-      className={`bg-zinc-950 border-4 border-zinc-950 shadow-[8px_8px_0_0_#18181B] sm:shadow-[12px_12px_0_0_#18181B] flex flex-col overflow-hidden ${
+      className={`bg-zinc-950 border border-zinc-300 flex flex-col overflow-hidden ${
         isFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : 'w-full'
       }`}
     >
       {/* BARRA DE TOPO DO STUDIO MOTION */}
-      <div className="bg-zinc-900 border-b-4 border-zinc-950 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-zinc-900 border-b border-zinc-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="px-2.5 py-1 bg-[#E5FF00] text-zinc-950 font-mono font-black text-xs uppercase border-2 border-zinc-950 flex items-center gap-1.5 shadow-[2px_2px_0_0_#000]">
-            <Film size={14} strokeWidth={2.75} />
-            <span>Motion Studio // 30s Promo</span>
+          <div className="px-2.5 py-1 bg-[#d9f500] text-zinc-950 font-mono font-bold text-xs uppercase flex items-center gap-1.5">
+            <Film size={14} strokeWidth={2.5} />
+            <span>Motion Studio // 30s</span>
           </div>
-          <span className="hidden md:inline-block font-mono text-xs text-zinc-400 font-bold uppercase">
-            Curva: cubic-bezier(0.22, 1, 0.36, 1) • 60 FPS Neo-Brutalist Engine
+          <span className="hidden md:inline-block font-mono text-[11px] text-zinc-400 uppercase tracking-wider">
+            60 FPS · Storyboard Interativo
           </span>
         </div>
 
         {/* Seletor Rápido das 4 Cenas */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {[
-            { scene: 1, label: 'Cena 1 (00-07s)', start: 0 },
-            { scene: 2, label: 'Cena 2 (07-15s)', start: 7 },
-            { scene: 3, label: 'Cena 3 (15-24s)', start: 15 },
-            { scene: 4, label: 'Cena 4 (24-30s)', start: 24 },
+            { scene: 1, label: '01 · 00–07s', start: 0 },
+            { scene: 2, label: '02 · 07–15s', start: 7 },
+            { scene: 3, label: '03 · 15–24s', start: 15 },
+            { scene: 4, label: '04 · 24–30s', start: 24 },
           ].map(s => (
             <button
               key={s.scene}
               type="button"
               onClick={() => handleJumpToScene(s.start)}
-              className={`px-2.5 py-1 font-mono text-[11px] font-black uppercase border-2 transition-all cursor-pointer ${
+              className={`min-h-[34px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase border transition-colors cursor-pointer tabular-nums ${
                 currentScene === s.scene
-                  ? 'bg-[#25D366] text-zinc-950 border-zinc-950 shadow-[2px_2px_0_0_#000]'
+                  ? 'bg-[#25D366] text-zinc-950 border-[#25D366]'
                   : 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-700 hover:text-white'
               }`}
             >
@@ -800,9 +797,10 @@ export function PromoVideoStudio() {
       </div>
 
       {/* BARRA DE CONTROLES E TIMELINE DE 30 SEGUNDOS */}
-      <div className="bg-white border-t-4 border-zinc-950 p-3 sm:p-4 flex flex-col gap-3">
+      <div className="bg-white border-t border-zinc-200 p-4 flex flex-col gap-3">
         {/* Scrubber da Timeline (0s a 30s) com divisores das 4 Cenas */}
-        <div className="relative w-full h-5 bg-zinc-200 border-2 border-zinc-950 cursor-pointer overflow-hidden"
+        <div
+          className="relative w-full h-3.5 bg-[#f5f5f3] border border-zinc-300 cursor-pointer overflow-hidden"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -811,33 +809,32 @@ export function PromoVideoStudio() {
           }}
         >
           <div
-            className="h-full bg-[#25D366] border-r-2 border-zinc-950 transition-all duration-75"
+            className="h-full bg-emerald-600 transition-all duration-75"
             style={{ width: `${(currentTime / 30) * 100}%` }}
           />
-          {/* Marcadores de corte das cenas (7s, 15s, 24s) */}
-          <div className="absolute top-0 bottom-0 left-[23.33%] w-0.5 bg-zinc-950" title="00:07 - Cena 2" />
-          <div className="absolute top-0 bottom-0 left-[50%] w-0.5 bg-zinc-950" title="00:15 - Cena 3" />
-          <div className="absolute top-0 bottom-0 left-[80%] w-0.5 bg-zinc-950" title="00:24 - Cena 4" />
+          <div className="absolute top-0 bottom-0 left-[23.33%] w-px bg-zinc-400" title="00:07 - Cena 2" />
+          <div className="absolute top-0 bottom-0 left-[50%] w-px bg-zinc-400" title="00:15 - Cena 3" />
+          <div className="absolute top-0 bottom-0 left-[80%] w-px bg-zinc-400" title="00:24 - Cena 4" />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleTogglePlay}
-              className="btn-tactile-4 min-h-[42px] px-4 py-2 bg-[#E5FF00] hover:bg-yellow-300 text-zinc-950 font-mono text-xs font-black uppercase border-2 border-zinc-950 shadow-[4px_4px_0_0_#18181B] flex items-center gap-1.5 cursor-pointer"
+              className="btn-swiss min-h-[42px] px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
             >
-              {isPlaying ? <Pause size={15} strokeWidth={2.75} /> : <Play size={15} strokeWidth={2.75} />}
-              <span>{isPlaying ? 'Pausar' : currentTime >= 30 ? 'Reproduzir Novamente' : 'Reproduzir Storyboard (30s)'}</span>
+              {isPlaying ? <Pause size={14} strokeWidth={2.5} /> : <Play size={14} strokeWidth={2.5} />}
+              <span>{isPlaying ? 'Pausar' : currentTime >= 30 ? 'Reproduzir Novamente' : 'Reproduzir (30s)'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleRestart}
-              className="btn-tactile-4 min-h-[42px] px-3 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-black uppercase border-2 border-zinc-950 shadow-[4px_4px_0_0_#18181B] flex items-center gap-1.5 cursor-pointer"
+              className="btn-swiss min-h-[42px] px-3.5 py-2 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
               title="Reiniciar do segundo 00:00"
             >
-              <RotateCcw size={14} strokeWidth={2.5} />
+              <RotateCcw size={14} strokeWidth={2.2} />
               <span className="hidden sm:inline">Reiniciar</span>
             </button>
           </div>
@@ -846,23 +843,25 @@ export function PromoVideoStudio() {
             <button
               type="button"
               onClick={handleToggleMute}
-              className={`btn-tactile-4 min-h-[42px] px-3 py-2 font-mono text-xs font-black uppercase border-2 border-zinc-950 shadow-[4px_4px_0_0_#18181B] flex items-center gap-1.5 cursor-pointer ${
-                isMuted ? 'bg-red-100 text-red-900' : 'bg-[#25D366] text-zinc-950'
+              className={`btn-swiss min-h-[42px] px-3.5 py-2 font-mono text-xs font-semibold uppercase border flex items-center gap-1.5 cursor-pointer ${
+                isMuted
+                  ? 'bg-red-50 text-red-700 border-red-300'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-300'
               }`}
-              title="Ativar/Desativar Sound Design sintetizado"
+              title="Ativar/Desativar Sound Design"
             >
-              {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-              <span>{isMuted ? 'Som: Mudo' : 'Sound Design: ON'}</span>
+              {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              <span>{isMuted ? 'Mudo' : 'Som Ativo'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              className="btn-tactile-4 min-h-[42px] px-3 py-2 bg-zinc-950 text-white font-mono text-xs font-black uppercase border-2 border-zinc-950 shadow-[4px_4px_0_0_#25D366] flex items-center gap-1.5 cursor-pointer"
-              title="Modo Tela Cheia para Gravação"
+              className="btn-swiss min-h-[42px] px-3.5 py-2 bg-white hover:bg-zinc-950 text-zinc-800 hover:text-white border border-zinc-300 hover:border-zinc-950 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
+              title="Modo Tela Cheia"
             >
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Sair Tela Cheia' : 'Modo Gravação'}</span>
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span className="hidden sm:inline">{isFullscreen ? 'Sair Tela Cheia' : 'Tela Cheia'}</span>
             </button>
           </div>
         </div>
