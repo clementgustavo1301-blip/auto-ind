@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -107,12 +106,7 @@ const TIPOS_SAL = [
   'Outro',
 ];
 
-const SECTOR_PRESETS: Array<{
-  label: string;
-  segments: string[];
-  applications: string[];
-  saltTypes: string[];
-}> = [
+const SECTOR_PRESETS = [
   {
     label: 'Química & Água',
     segments: ['Indústria Química', 'Tratamento de Água', 'Tratamento de Efluentes', 'Saneamento'],
@@ -121,13 +115,23 @@ const SECTOR_PRESETS: Array<{
   },
   {
     label: 'Alimentos & Frigoríficos',
-    segments: ['Indústria Alimentícia', 'Frigoríficos', 'Indústria de Laticínios', 'Indústria de Pescados'],
+    segments: [
+      'Indústria Alimentícia',
+      'Frigoríficos',
+      'Indústria de Laticínios',
+      'Indústria de Pescados',
+    ],
     applications: ['Processamento de alimentos', 'Conservação', 'Processamento de carnes'],
     saltTypes: ['Sal refinado industrial', 'Sal grosso industrial'],
   },
   {
     label: 'Limpeza & Detergentes',
-    segments: ['Indústria de Limpeza', 'Produtos de Limpeza', 'Fabricação de Detergentes', 'Fabricação de Sabões'],
+    segments: [
+      'Indústria de Limpeza',
+      'Produtos de Limpeza',
+      'Fabricação de Detergentes',
+      'Fabricação de Sabões',
+    ],
     applications: ['Produção de sabão', 'Produção de detergentes'],
     saltTypes: ['Sal industrial', 'Cloreto de sódio industrial'],
   },
@@ -172,11 +176,7 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
     list: string[],
     setter: React.Dispatch<React.SetStateAction<string[]>>
   ) => {
-    if (list.includes(item)) {
-      setter(list.filter((i) => i !== item));
-    } else {
-      setter([...list, item]);
-    }
+    setter(list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
   };
 
   const applyPreset = (preset: (typeof SECTOR_PRESETS)[number]) => {
@@ -211,20 +211,17 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
   };
 
   return (
-    <div className="bg-white border border-zinc-200">
-      {/* Barra de Presets Setoriais */}
-      <div className="px-4 sm:px-5 py-3 border-b border-zinc-200 bg-[#fafaf9] flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500 flex items-center gap-1 mr-1">
-            <Sparkles size={12} className="text-zinc-700" />
-            Presets Setoriais:
-          </span>
+    <div className="pt-card overflow-hidden">
+      {/* Presets Setoriais em Pílulas (pt-chips) */}
+      <div className="px-4 sm:px-5 py-3.5 border-b border-[#e1e8e3] bg-[#f6f9f7] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div role="group" aria-label="Combinações prontas por setor" className="pt-chips">
+          <span className="text-[12px] font-medium text-[#5e6e64] mr-1">Atalhos por setor:</span>
           {SECTOR_PRESETS.map((preset) => (
             <button
               key={preset.label}
               type="button"
               onClick={() => applyPreset(preset)}
-              className="btn-swiss min-h-[34px] px-2.5 py-1 bg-white hover:bg-zinc-950 hover:text-[#d9f500] text-zinc-700 border border-zinc-300 hover:border-zinc-950 font-mono text-[11px] font-semibold transition-colors cursor-pointer"
+              className="pt-btn min-h-[34px] px-3 py-1 rounded-full bg-white hover:bg-[#0c4f36] text-[#2b3a31] hover:text-white border border-[#e1e8e3] hover:border-[#0c4f36] text-[12.5px] font-medium cursor-pointer"
             >
               {preset.label}
             </button>
@@ -235,23 +232,23 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
           <button
             type="button"
             onClick={handleClearAll}
-            className="min-h-[34px] px-2.5 py-1 text-zinc-600 hover:text-red-700 border border-zinc-200 hover:border-red-400 bg-white font-mono text-[11px] font-semibold uppercase flex items-center gap-1 cursor-pointer transition-colors"
+            className="min-h-[34px] px-3 py-1 rounded-full text-[#8a1f1d] bg-[#fdeeee] border border-[#f3c9c6] text-[12px] font-medium inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
           >
-            <X size={12} />
+            <X size={13} />
             <span>Limpar ({totalSelectedFilters})</span>
           </button>
         )}
       </div>
 
       <form onSubmit={handleSubmit} className="p-4 sm:p-5 flex flex-col gap-5">
-        {/* Linha 1: Localização + Porte + Quantidade */}
+        {/* Localização + Porte + Quantidade */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="ind-country"
-              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 flex items-center gap-1.5"
+              className="text-[12.5px] font-medium text-[#2b3a31] flex items-center gap-1.5"
             >
-              <MapPin size={12} strokeWidth={2.2} />
+              <MapPin size={13} className="text-[#5e6e64]" />
               <span>País *</span>
             </label>
             <input
@@ -260,16 +257,13 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
               value={country}
               onChange={(e) => setCountry(e.target.value)}
               placeholder="Brasil"
-              className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+              className="w-full min-h-[44px] px-3 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[14px] text-[#111815] outline-none"
               required
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="ind-state"
-              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600"
-            >
+            <label htmlFor="ind-state" className="text-[12.5px] font-medium text-[#2b3a31]">
               Estado / UF
             </label>
             <input
@@ -278,15 +272,12 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
               value={state}
               onChange={(e) => setState(e.target.value)}
               placeholder="Opcional (ex: SP)"
-              className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+              className="w-full min-h-[44px] px-3 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[14px] text-[#111815] outline-none"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="ind-city"
-              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600"
-            >
+            <label htmlFor="ind-city" className="text-[12.5px] font-medium text-[#2b3a31]">
               Cidade
             </label>
             <input
@@ -295,23 +286,23 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
               value={city}
               onChange={(e) => setCity(e.target.value)}
               placeholder="Opcional"
-              className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+              className="w-full min-h-[44px] px-3 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[14px] text-[#111815] outline-none"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="ind-size"
-              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 flex items-center gap-1.5"
+              className="text-[12.5px] font-medium text-[#2b3a31] flex items-center gap-1.5"
             >
-              <Layers size={12} strokeWidth={2.2} />
+              <Layers size={13} className="text-[#5e6e64]" />
               <span>Porte</span>
             </label>
             <select
               id="ind-size"
               value={companySize}
               onChange={(e) => setCompanySize(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-sm font-medium text-zinc-950 focus:outline-none cursor-pointer"
+              className="w-full min-h-[44px] px-3 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[14px] text-[#111815] outline-none cursor-pointer"
             >
               {['Todas', 'Microempresa', 'Pequena', 'Média', 'Grande', 'Multinacional'].map((s) => (
                 <option key={s} value={s}>
@@ -322,36 +313,32 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="ind-qty"
-              className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600"
-            >
+            <label htmlFor="ind-qty" className="text-[12.5px] font-medium text-[#2b3a31]">
               Quantidade
             </label>
             <select
               id="ind-qty"
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
-              className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white font-mono text-sm font-semibold text-zinc-950 focus:outline-none cursor-pointer tabular-nums"
+              className="w-full min-h-[44px] px-3 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[14px] font-medium text-[#111815] tabular-nums outline-none cursor-pointer"
             >
               {[10, 25, 50, 100, 200, 500].map((s) => (
                 <option key={s} value={s}>
-                  {s} leads
+                  {s} empresas
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        {/* Linha 2: Segmentos & Aplicações com Busca Instantânea */}
+        {/* Segmentos e Aplicações com Busca Instantânea */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Segmentos Industriais */}
-          <div className="border border-zinc-200 flex flex-col">
-            <div className="px-3.5 py-2.5 bg-[#fafaf9] border-b border-zinc-200 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-800 flex items-center gap-1.5">
-                <Building2 size={13} strokeWidth={2.2} />
-                <span>Segmentos</span>
-                <span className="bg-zinc-950 text-[#d9f500] px-1.5 py-0.5 text-[10px] tabular-nums">
+          <div className="rounded-[14px] border border-[#e1e8e3] overflow-hidden flex flex-col bg-white">
+            <div className="px-3.5 py-2.5 bg-[#f6f9f7] border-b border-[#e1e8e3] flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#111815] flex items-center gap-2">
+                <Building2 size={14} className="text-[#0f6b43]" />
+                <span>Segmentos industriais</span>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] text-[11px] font-semibold tabular-nums">
                   {segments.length || 'Todos'}
                 </span>
               </span>
@@ -359,41 +346,41 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
                 <button
                   type="button"
                   onClick={() => setSegments([])}
-                  className="font-mono text-[10px] font-semibold uppercase text-zinc-500 hover:text-zinc-950 underline cursor-pointer"
+                  className="text-[12px] text-[#5e6e64] hover:text-[#0a3d2a] underline cursor-pointer"
                 >
                   Limpar
                 </button>
               )}
             </div>
 
-            <div className="p-2.5 border-b border-zinc-100 relative">
+            <div className="p-2.5 border-b border-[#eef3f0] relative">
               <Search
-                size={13}
-                className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                size={14}
+                className="absolute left-5 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
               />
               <input
                 type="text"
                 value={segmentQuery}
                 onChange={(e) => setSegmentQuery(e.target.value)}
                 aria-label="Filtrar segmentos industriais"
-                placeholder="Buscar entre 39 segmentos..."
-                className="w-full min-h-[36px] pl-8 pr-7 py-1.5 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 focus:bg-white text-xs text-zinc-950 placeholder:text-zinc-400 focus:outline-none"
+                placeholder="Filtrar entre 39 segmentos…"
+                className="w-full min-h-[38px] pl-8 pr-7 py-1.5 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[13px] text-[#111815] outline-none"
               />
               {segmentQuery && (
                 <button
                   type="button"
                   onClick={() => setSegmentQuery('')}
                   aria-label="Limpar busca de segmentos"
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#5e6e64] hover:text-[#111815] cursor-pointer"
                 >
                   <X size={13} />
                 </button>
               )}
             </div>
 
-            <div className="max-h-48 overflow-y-auto p-2.5 flex flex-wrap gap-1.5 custom-scrollbar">
+            <div className="max-h-48 overflow-y-auto p-3 flex flex-wrap gap-1.5 custom-scrollbar">
               {filteredSegments.length === 0 ? (
-                <span className="text-xs font-mono text-zinc-400 p-2">
+                <span className="text-[12.5px] text-[#5e6e64] p-1">
                   Nenhum segmento encontrado para &quot;{segmentQuery}&quot;.
                 </span>
               ) : (
@@ -403,11 +390,12 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
                     <button
                       key={seg}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleSelection(seg, segments, setSegments)}
-                      className={`min-h-[32px] px-2.5 py-1 text-xs font-medium border transition-colors text-left cursor-pointer ${
+                      className={`min-h-[32px] px-3 py-1 rounded-full text-[12px] font-medium border transition-colors text-left cursor-pointer ${
                         active
-                          ? 'bg-zinc-950 text-[#d9f500] border-zinc-950 font-semibold'
-                          : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
+                          ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                          : 'bg-[#f6f9f7] text-[#2b3a31] border-[#e1e8e3] hover:bg-[#f1f8f3] hover:border-[#b8dec9]'
                       }`}
                     >
                       {seg}
@@ -418,13 +406,12 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
             </div>
           </div>
 
-          {/* Aplicações do Sal */}
-          <div className="border border-zinc-200 flex flex-col">
-            <div className="px-3.5 py-2.5 bg-[#fafaf9] border-b border-zinc-200 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-800 flex items-center gap-1.5">
-                <Settings size={13} strokeWidth={2.2} />
-                <span>Aplicações Industriais</span>
-                <span className="bg-zinc-950 text-[#d9f500] px-1.5 py-0.5 text-[10px] tabular-nums">
+          <div className="rounded-[14px] border border-[#e1e8e3] overflow-hidden flex flex-col bg-white">
+            <div className="px-3.5 py-2.5 bg-[#f6f9f7] border-b border-[#e1e8e3] flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#111815] flex items-center gap-2">
+                <Settings size={14} className="text-[#0f6b43]" />
+                <span>Aplicações industriais</span>
+                <span className="px-2 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] text-[11px] font-semibold tabular-nums">
                   {applications.length || 'Todas'}
                 </span>
               </span>
@@ -432,41 +419,41 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
                 <button
                   type="button"
                   onClick={() => setApplications([])}
-                  className="font-mono text-[10px] font-semibold uppercase text-zinc-500 hover:text-zinc-950 underline cursor-pointer"
+                  className="text-[12px] text-[#5e6e64] hover:text-[#0a3d2a] underline cursor-pointer"
                 >
                   Limpar
                 </button>
               )}
             </div>
 
-            <div className="p-2.5 border-b border-zinc-100 relative">
+            <div className="p-2.5 border-b border-[#eef3f0] relative">
               <Search
-                size={13}
-                className="absolute left-5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                size={14}
+                className="absolute left-5 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
               />
               <input
                 type="text"
                 value={appQuery}
                 onChange={(e) => setAppQuery(e.target.value)}
                 aria-label="Filtrar aplicações industriais"
-                placeholder="Buscar entre 20 aplicações..."
-                className="w-full min-h-[36px] pl-8 pr-7 py-1.5 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 focus:bg-white text-xs text-zinc-950 placeholder:text-zinc-400 focus:outline-none"
+                placeholder="Filtrar entre 20 aplicações…"
+                className="w-full min-h-[38px] pl-8 pr-7 py-1.5 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[13px] text-[#111815] outline-none"
               />
               {appQuery && (
                 <button
                   type="button"
                   onClick={() => setAppQuery('')}
                   aria-label="Limpar busca de aplicações"
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#5e6e64] hover:text-[#111815] cursor-pointer"
                 >
                   <X size={13} />
                 </button>
               )}
             </div>
 
-            <div className="max-h-48 overflow-y-auto p-2.5 flex flex-wrap gap-1.5 custom-scrollbar">
+            <div className="max-h-48 overflow-y-auto p-3 flex flex-wrap gap-1.5 custom-scrollbar">
               {filteredApplications.length === 0 ? (
-                <span className="text-xs font-mono text-zinc-400 p-2">
+                <span className="text-[12.5px] text-[#5e6e64] p-1">
                   Nenhuma aplicação encontrada para &quot;{appQuery}&quot;.
                 </span>
               ) : (
@@ -476,11 +463,12 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
                     <button
                       key={app}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleSelection(app, applications, setApplications)}
-                      className={`min-h-[32px] px-2.5 py-1 text-xs font-medium border transition-colors text-left cursor-pointer ${
+                      className={`min-h-[32px] px-3 py-1 rounded-full text-[12px] font-medium border transition-colors text-left cursor-pointer ${
                         active
-                          ? 'bg-[#d9f500] text-zinc-950 border-zinc-950 font-semibold'
-                          : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
+                          ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                          : 'bg-[#f6f9f7] text-[#2b3a31] border-[#e1e8e3] hover:bg-[#f1f8f3] hover:border-[#b8dec9]'
                       }`}
                     >
                       {app}
@@ -492,41 +480,42 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
           </div>
         </div>
 
-        {/* Filtro Opcional Recolhível: Tipos de Sal / Produto */}
-        <div className="border border-zinc-200">
+        {/* Filtro Opcional Recolhível: Tipos de Sal */}
+        <div className="rounded-[12px] border border-[#e1e8e3] overflow-hidden">
           <button
             type="button"
             onClick={() => setShowSaltTypes((prev) => !prev)}
-            className="w-full px-3.5 py-2.5 bg-[#fafaf9] hover:bg-zinc-100 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+            className="w-full px-4 py-2.5 bg-[#f6f9f7] hover:bg-[#f1f8f3] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
           >
-            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-700 flex items-center gap-2">
-              <Factory size={13} strokeWidth={2.2} />
-              <span>Tipos de Sal / Insumo (Opcional)</span>
+            <span className="text-[13px] font-medium text-[#2b3a31] flex items-center gap-2">
+              <Factory size={14} className="text-[#0f6b43]" />
+              <span>Tipos de sal ou insumo (opcional)</span>
               {saltTypes.length > 0 && (
-                <span className="bg-zinc-950 text-[#d9f500] px-1.5 py-0.5 text-[10px] tabular-nums">
-                  {saltTypes.length} selecionado(s)
+                <span className="px-2 py-0.5 rounded-full bg-[#0c4f36] text-white text-[11px] font-semibold tabular-nums">
+                  {saltTypes.length}
                 </span>
               )}
             </span>
             <ChevronDown
               size={15}
-              className={`text-zinc-500 transition-transform ${showSaltTypes ? 'rotate-180' : ''}`}
+              className={`text-[#5e6e64] transition-transform ${showSaltTypes ? 'rotate-180' : ''}`}
             />
           </button>
 
           {showSaltTypes && (
-            <div className="p-3 border-t border-zinc-200 flex flex-wrap gap-1.5 bg-white">
+            <div className="p-3 border-t border-[#e1e8e3] flex flex-wrap gap-1.5 bg-white">
               {TIPOS_SAL.map((salt) => {
                 const active = saltTypes.includes(salt);
                 return (
                   <button
                     key={salt}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleSelection(salt, saltTypes, setSaltTypes)}
-                    className={`min-h-[32px] px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`min-h-[32px] px-3 py-1 rounded-full text-[12px] font-medium border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-zinc-950 text-[#d9f500] border-zinc-950 font-semibold'
-                        : 'bg-[#f5f5f3] text-zinc-700 border-zinc-200 hover:border-zinc-900'
+                        ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                        : 'bg-[#f6f9f7] text-[#2b3a31] border-[#e1e8e3] hover:bg-[#f1f8f3]'
                     }`}
                   >
                     {salt}
@@ -537,25 +526,25 @@ export function SearchPanelIndustries({ onSearch, isLoading }: SearchPanelIndust
           )}
         </div>
 
-        {/* Rodapé de Ação */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <p className="text-xs font-mono text-zinc-500">
-            Campos vazios em segmentos ou aplicações pesquisam todos os setores elegíveis.
+        {/* Ação Principal */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-[12.5px] text-[#5e6e64]">
+            Deixar segmentos ou aplicações em branco consulta todos os setores compatíveis.
           </p>
           <button
             type="submit"
             disabled={isLoading}
-            className="btn-swiss w-full sm:w-auto min-h-[48px] px-7 py-3 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-bold text-xs uppercase tracking-[0.1em] border border-zinc-950 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="pt-btn w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {isLoading ? (
               <>
-                <RefreshCw size={16} className="animate-spin shrink-0" />
-                <span>Minerando Indústrias...</span>
+                <RefreshCw size={15} className="animate-spin shrink-0" />
+                <span>Buscando indústrias…</span>
               </>
             ) : (
               <>
-                <Search size={16} strokeWidth={2.5} className="shrink-0" />
-                <span>Extrair Leads Industriais</span>
+                <Search size={15} className="shrink-0" />
+                <span>Buscar indústrias</span>
               </>
             )}
           </button>

@@ -51,6 +51,12 @@ import { soundEngine } from '@/lib/sound-effects';
 import { AUTOMATION_PROFILES } from '@/lib/automationProfiles';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { BarrasRankingSvg } from '@/components/charts/PortalCharts';
+import {
+  getAutomationStatusVisual,
+  nomeProprio,
+  pluralizar,
+} from '@/lib/formatters';
 
 export type DateFilterType = 'today' | 'yesterday' | '7days' | 'all' | 'custom';
 type SettingsTabId = 'cadence' | 'targets' | 'message' | 'ai';
@@ -76,25 +82,6 @@ function getLeadEffectiveDate(lead: AutomationLead): string | null {
     return new Date(Math.max(...timestamps)).toISOString();
   }
   return lead.created_at || null;
-}
-
-function getStatusLabelPt(status: AutomationLeadStatus): string {
-  switch (status) {
-    case 'pending':
-      return 'Na Fila';
-    case 'sent':
-      return 'Enviado';
-    case 'chatting':
-      return 'Em Conversa';
-    case 'qualified':
-      return 'Qualificado';
-    case 'disqualified':
-      return 'Sem Interesse';
-    case 'no_reply':
-      return 'Sem Resposta';
-    default:
-      return status;
-  }
 }
 
 function notifyTelemetryRefresh() {
@@ -966,31 +953,41 @@ export function AutomationPanel({
   const totalRepliedCount = chattingCount + qualifiedCount;
   const leadsDispatchedToday = dateCounts.today > 0 ? dateCounts.today : metrics?.dispatchedToday ?? 0;
   const dailyQuota = settings?.daily_limit || 10;
-  const dispatchProgress = Math.min(100, Math.round((leadsDispatchedToday / Math.max(1, dailyQuota)) * 100));
   const intelligenceLevel = aiLearning?.intelligenceLevel ?? 20;
+
+  const rankingChartItems = useMemo(
+    () =>
+      (aiLearning?.topSegments || []).map((seg) => ({
+        rotulo: nomeProprio(seg.segment),
+        valor: seg.priorityScore,
+        detalhe: `${pluralizar(seg.dispatchedCount, 'abordado')} · ${pluralizar(seg.repliedCount, 'resposta')} (${seg.replyRate}%) · ${pluralizar(seg.qualifiedCount, 'qualificado')}`,
+      })),
+    [aiLearning]
+  );
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 1. CABEÇALHO DE COMANDO UNIFICADO (SEM BOTÕES DUPLICADOS) */}
-      <div className="bg-white border border-zinc-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* 1. CABEÇALHO DE COMANDO UNIFICADO */}
+      <div className="pt-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 min-w-0">
           {/* Chave Mestra do Robô */}
           <button
             type="button"
             onClick={toggleMasterSwitch}
             disabled={isLoading}
-            className={`btn-swiss min-h-[48px] px-5 py-2.5 font-mono font-bold text-xs uppercase tracking-[0.1em] flex items-center justify-center gap-2.5 border transition-colors cursor-pointer shrink-0 ${
+            aria-pressed={Boolean(settings?.is_active)}
+            className={`pt-btn min-h-[48px] px-5 py-2.5 rounded-[12px] font-semibold text-sm flex items-center justify-center gap-2.5 border transition-colors cursor-pointer shrink-0 ${
               settings?.is_active
-                ? 'bg-zinc-950 text-[#d9f500] border-zinc-950 hover:bg-zinc-800'
-                : 'bg-[#f5f5f3] text-zinc-700 border-zinc-300 hover:border-zinc-950 hover:text-zinc-950'
+                ? 'bg-[#0f6b43] text-white border-[#0f6b43] hover:bg-[#0c4f36]'
+                : 'bg-[#f6f9f7] text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43] hover:text-[#0a3d2a]'
             }`}
           >
             <span
-              className={`w-2.5 h-2.5 shrink-0 ${
-                settings?.is_active ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-400'
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                settings?.is_active ? 'bg-[#7fe0b0] animate-pulse' : 'bg-[#94a39a]'
               }`}
             />
-            <span>{settings?.is_active ? 'Robô Ativo' : 'Robô Pausado'}</span>
+            <span>{settings?.is_active ? 'Robô ativo' : 'Robô pausado'}</span>
             {settings?.is_active ? (
               <Play className="w-3.5 h-3.5 fill-current" />
             ) : (
@@ -1000,35 +997,36 @@ export function AutomationPanel({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-500">
-                04 // Piloto Automático & IA SDR
+              <span className="text-xs font-medium text-[#5e6e64]">
+                Piloto Automático e IA SDR
               </span>
               <span
-                className={`font-mono text-[10px] font-bold uppercase px-2 py-0.5 border ${
+                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                   settings?.profile === 'sergio'
-                    ? 'bg-amber-50 text-amber-800 border-amber-300'
-                    : 'bg-[#d9f500]/30 text-zinc-950 border-zinc-300'
+                    ? 'bg-[#fdf6e7] text-[#7a4b06] border-[#f2d9a2]'
+                    : 'bg-[#e3f1e8] text-[#0a3d2a] border-[#b8dec9]'
                 }`}
               >
                 {settings?.profile === 'sergio'
-                  ? 'Sérgio · Sal Industrial'
-                  : 'Gustavo · Sites & SEO'}
+                  ? 'Sérgio · Sal industrial'
+                  : 'Gustavo · Sites e SEO'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-600 mt-1 font-mono tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#5e6e64] mt-1 tabular-nums">
               <span>
-                Janela:{' '}
-                <strong className="text-zinc-950">
+                Expediente:{' '}
+                <strong className="font-mono text-[#111815]">
                   {settings?.start_hour || '09:00'}–{settings?.end_hour || '17:30'}
                 </strong>
               </span>
-              <span className="text-zinc-300">·</span>
+              <span aria-hidden="true" className="text-[#cdd9d1]">·</span>
               <span>
-                Meta: <strong className="text-zinc-950">{dailyQuota}/dia</strong>
+                Meta: <strong className="font-mono text-[#111815]">{dailyQuota}/dia</strong>
               </span>
-              <span className="text-zinc-300">·</span>
+              <span aria-hidden="true" className="text-[#cdd9d1]">·</span>
               <span>
-                Minerados: <strong className="text-zinc-950">{metrics?.minedToday || 0}</strong>
+                Minerados hoje:{' '}
+                <strong className="font-mono text-[#111815]">{metrics?.minedToday || 0}</strong>
               </span>
             </div>
           </div>
@@ -1040,11 +1038,11 @@ export function AutomationPanel({
             type="button"
             onClick={() => handleRunCycleNow(true)}
             disabled={isCycling}
-            className="btn-swiss flex-1 sm:flex-initial min-h-[42px] px-3.5 py-2 bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 border border-zinc-950 font-mono text-xs font-bold uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title="Disparar imediatamente para o próximo lead da fila"
+            className="pt-btn flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="Disparar imediatamente para o próximo contato da fila"
           >
             <Zap className={`w-3.5 h-3.5 shrink-0 ${isCycling ? 'animate-spin' : ''}`} />
-            <span>{isCycling ? 'Executando...' : 'Disparar Agora'}</span>
+            <span>{isCycling ? 'Executando...' : 'Disparar agora'}</span>
           </button>
 
           <button
@@ -1053,10 +1051,10 @@ export function AutomationPanel({
               soundEngine.playMechanicalClick('secondary');
               setIsManualLeadModalOpen(true);
             }}
-            className="btn-swiss min-h-[42px] px-3 py-2 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
+            className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#cdd9d1] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Lead</span>
+            <span>Novo lead</span>
           </button>
 
           <button
@@ -1067,8 +1065,8 @@ export function AutomationPanel({
               setRecordReplyForm({ phone: lastLead?.phone || '', message: '' });
               setIsRecordReplyModalOpen(true);
             }}
-            className="btn-swiss min-h-[42px] px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
-            title="Registrar ou simular resposta de lead recebida no WhatsApp"
+            className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#e3f1e8] hover:bg-[#d2e9db] text-[#0a3d2a] border border-[#b8dec9] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            title="Registrar ou simular resposta de contato recebida no WhatsApp"
           >
             <MessageSquare className="w-3.5 h-3.5" />
             <span>Resposta IA</span>
@@ -1085,7 +1083,7 @@ export function AutomationPanel({
               setSettingsTab('cadence');
               setIsSettingsOpen(true);
             }}
-            className="btn-swiss min-h-[42px] px-3 py-2 bg-white hover:bg-zinc-950 text-zinc-800 hover:text-white border border-zinc-300 hover:border-zinc-950 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
+            className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-white hover:bg-[#0a3d2a] text-[#2b3a31] hover:text-white border border-[#cdd9d1] hover:border-[#0a3d2a] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <SettingsIcon className="w-3.5 h-3.5" />
             <span>Configurar</span>
@@ -1098,10 +1096,10 @@ export function AutomationPanel({
               setIsSoundMuted(next);
             }}
             aria-label={isSoundMuted ? 'Ativar som' : 'Silenciar som'}
-            className={`btn-swiss min-h-[42px] min-w-[42px] p-2 border flex items-center justify-center cursor-pointer ${
+            className={`pt-btn min-h-[44px] min-w-[44px] p-2 rounded-[10px] border flex items-center justify-center cursor-pointer ${
               isSoundMuted
-                ? 'bg-white text-zinc-400 border-zinc-300 hover:text-zinc-900'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                ? 'bg-white text-[#5e6e64] border-[#cdd9d1] hover:text-[#111815]'
+                : 'bg-[#e3f1e8] text-[#0f6b43] border-[#b8dec9]'
             }`}
           >
             {isSoundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -1115,7 +1113,7 @@ export function AutomationPanel({
               notifyTelemetryRefresh();
             }}
             aria-label="Atualizar painel da automação"
-            className="btn-swiss min-h-[42px] min-w-[42px] p-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-300 flex items-center justify-center cursor-pointer"
+            className="pt-btn min-h-[44px] min-w-[44px] p-2 rounded-[10px] bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#cdd9d1] flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -1124,109 +1122,109 @@ export function AutomationPanel({
 
       {/* BANNER DE IMPORTAÇÃO QUANDO EXISTEM LEADS EXTRAÍDOS NAS OUTRAS ABAS */}
       {initialLeads && initialLeads.length > 0 && (
-        <div className="bg-[#d9f500]/25 border border-zinc-950 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-[#f1f8f3] border border-[#b8dec9] rounded-[16px] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 bg-zinc-950 shrink-0" />
-            <p className="text-xs font-mono text-zinc-900">
-              <strong>{initialLeads.length} leads com WhatsApp</strong> disponíveis da sua última extração para importar na esteira da IA.
+            <span className="w-2.5 h-2.5 rounded-full bg-[#0f6b43] shrink-0" />
+            <p className="text-xs sm:text-sm text-[#0a3d2a]">
+              <strong>{pluralizar(initialLeads.length, 'contato com WhatsApp', 'contatos com WhatsApp')}</strong> disponíveis da sua última busca para importar na esteira da IA.
             </p>
           </div>
           <button
             type="button"
             onClick={handleImportInitialLeads}
             disabled={isImporting}
-            className="btn-swiss min-h-[40px] px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-50"
+            className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-50"
           >
-            {isImporting ? 'Importando...' : `Importar ${initialLeads.length} Leads`}
+            {isImporting ? 'Importando...' : `Importar ${initialLeads.length} contatos`}
           </button>
         </div>
       )}
 
-      {/* 2. FAIXA OPERACIONAL COMPACTA: PRÓXIMO DISPARO / DIGITAÇÃO AO VIVO + CÉREBRO IA */}
+      {/* 2. FAIXA OPERACIONAL: PRÓXIMO DISPARO / DIGITAÇÃO AO VIVO + CÉREBRO IA */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Card Esquerdo (7 cols): Digitação Ao Vivo OU Programação do Próximo Disparo */}
-        <div className="lg:col-span-7 bg-white border border-zinc-200 p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-7 pt-card p-4 sm:p-5 flex flex-col justify-between gap-3">
           {currentlyTyping ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50 border border-emerald-400 border-l-4 border-l-emerald-600 p-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#e3f1e8] border border-[#b8dec9] border-l-4 border-l-[#0f6b43] rounded-[14px] p-3.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 bg-emerald-600 animate-ping shrink-0" />
-                  <span className="font-mono text-[11px] font-bold uppercase text-emerald-900">
-                    Digitando em Tempo Real (Anti-Ban)
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#1e9e63] animate-ping shrink-0" />
+                  <span className="text-xs font-semibold text-[#0a3d2a]">
+                    Digitando em tempo real (proteção anti-ban)
                   </span>
                 </div>
-                <p className="text-sm font-extrabold text-zinc-950 mt-1 truncate">
-                  {currentlyTyping.company_name} ·{' '}
-                  <span className="font-mono text-emerald-800 tabular-nums">
+                <p className="text-sm font-semibold text-[#111815] mt-1 truncate">
+                  {nomeProprio(currentlyTyping.company_name)} ·{' '}
+                  <span className="font-mono text-[#0f6b43] tabular-nums">
                     {formatPhoneDisplay(currentlyTyping.phone)}
                   </span>
                 </p>
                 {currentlyTyping.message_preview && (
-                  <p className="text-xs text-zinc-600 italic mt-0.5 line-clamp-1">
-                    &quot;{currentlyTyping.message_preview}...&quot;
+                  <p className="text-xs text-[#5e6e64] italic mt-0.5 line-clamp-1">
+                    &ldquo;{currentlyTyping.message_preview}...&rdquo;
                   </p>
                 )}
               </div>
-              <div className="inline-flex items-center gap-1.5 bg-zinc-950 text-[#d9f500] px-3 py-1.5 font-mono text-xs font-bold shrink-0 self-start sm:self-center">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-sine-dot-1" />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-sine-dot-2" />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-sine-dot-3" />
+              <div className="inline-flex items-center gap-1.5 bg-[#0a3d2a] text-[#7fe0b0] px-3 py-1.5 rounded-full font-mono text-xs font-semibold shrink-0 self-start sm:self-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-1" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-2" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-3" />
                 <span className="ml-1">Enviando</span>
               </div>
             </div>
           ) : (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-10 h-10 bg-[#f5f5f3] border border-zinc-200 flex items-center justify-center text-zinc-900 shrink-0">
+                <div className="w-11 h-11 rounded-[12px] bg-[#f1f8f3] border border-[#b8dec9] flex items-center justify-center text-[#0f6b43] shrink-0">
                   <Clock className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-semibold">
-                      Próximo Disparo
+                    <span className="text-xs font-medium text-[#5e6e64]">
+                      Próximo disparo agendado
                     </span>
                     <span
-                      className={`font-mono text-[10px] font-bold uppercase px-1.5 py-0.5 border ${
+                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                         nextSchedule?.is_window_active
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                          : 'bg-amber-50 border-amber-300 text-amber-800'
+                          ? 'bg-[#e3f1e8] border-[#b8dec9] text-[#0a3d2a]'
+                          : 'bg-[#fdf6e7] border-[#f2d9a2] text-[#7a4b06]'
                       }`}
                     >
-                      {nextSchedule?.is_window_active ? 'Expediente Ativo' : 'Janela Pausada'}
+                      {nextSchedule?.is_window_active ? '✓ Expediente ativo' : '! Janela pausada'}
                     </span>
                   </div>
-                  <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
-                    <span className="font-mono text-2xl font-extrabold text-zinc-950 tabular-nums leading-none">
+                  <div className="flex items-baseline gap-2.5 mt-1.5 flex-wrap">
+                    <span className="font-mono text-2xl font-semibold text-[#111815] tabular-nums leading-none">
                       {nextSchedule?.formatted_time || '09:00:00'}
                     </span>
                     {liveCountdown !== null && liveCountdown > 0 && (
-                      <span className="font-mono text-xs font-semibold text-zinc-600 bg-[#f5f5f3] border border-zinc-200 px-2 py-0.5 tabular-nums">
+                      <span className="font-mono text-xs font-semibold text-[#0a3d2a] bg-[#f1f8f3] border border-[#b8dec9] px-2.5 py-0.5 rounded-full tabular-nums">
                         em {formattedCountdown}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-zinc-500 mt-1 line-clamp-1">
-                    {nextSchedule?.reason || 'Intervalo inteligente anti-ban entre disparos.'}
+                  <p className="text-xs text-[#5e6e64] mt-1.5 line-clamp-1">
+                    {nextSchedule?.reason || 'Intervalo inteligente anti-ban entre envios.'}
                   </p>
                 </div>
               </div>
 
-              <div className="sm:border-l sm:border-zinc-200 sm:pl-4 min-w-0 sm:max-w-[230px]">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 block">
-                  Próximo da Fila
+              <div className="sm:border-l sm:border-[#e1e8e3] sm:pl-4 min-w-0 sm:max-w-[235px]">
+                <span className="text-[11px] font-medium text-[#5e6e64] block">
+                  Próximo da fila
                 </span>
                 {nextSchedule?.next_lead ? (
                   <>
-                    <p className="text-xs font-bold text-zinc-950 truncate mt-0.5">
-                      {nextSchedule.next_lead.company_name}
+                    <p className="text-sm font-semibold text-[#111815] truncate mt-0.5">
+                      {nomeProprio(nextSchedule.next_lead.company_name)}
                     </p>
-                    <p className="font-mono text-[11px] text-zinc-500 tabular-nums truncate">
+                    <p className="font-mono text-[11px] text-[#5e6e64] tabular-nums truncate mt-0.5">
                       {formatPhoneDisplay(nextSchedule.next_lead.phone)} ·{' '}
-                      {nextSchedule.next_lead.city || 'SP'}
+                      {nomeProprio(nextSchedule.next_lead.city || 'SP')}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-zinc-500 mt-0.5">
+                  <p className="text-xs text-[#5e6e64] mt-0.5">
                     Fila vazia — mineração automática pronta.
                   </p>
                 )}
@@ -1236,43 +1234,48 @@ export function AutomationPanel({
         </div>
 
         {/* Card Direito (5 cols): Resumo do Cérebro Evolutivo da IA */}
-        <div className="lg:col-span-5 bg-white border border-zinc-200 p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-5 pt-card p-4 sm:p-5 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Brain className="w-4 h-4 text-zinc-900 shrink-0" />
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-900">
-                  Cérebro Evolutivo IA
+                <Brain className="w-4 h-4 text-[#0f6b43] shrink-0" />
+                <span className="text-sm font-semibold text-[#111815]">
+                  Cérebro evolutivo IA
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 mt-1 tabular-nums">
-                {aiLearning?.totalInteractionsAnalyzed ?? 0} interações ·{' '}
-                {aiLearning?.winningPatternsCount ?? 0} padrões vencedores ·{' '}
-                {aiLearning?.humanStyleCount ?? 0} estilos humanos
+              <p className="text-xs text-[#5e6e64] mt-1 tabular-nums">
+                {pluralizar(aiLearning?.totalInteractionsAnalyzed ?? 0, 'interação', 'interações')} ·{' '}
+                {pluralizar(aiLearning?.winningPatternsCount ?? 0, 'padrão vencedor', 'padrões vencedores')} ·{' '}
+                {pluralizar(aiLearning?.humanStyleCount ?? 0, 'estilo humano', 'estilos humanos')}
               </p>
             </div>
-            <span className="font-mono text-sm font-extrabold text-zinc-950 bg-[#d9f500] border border-zinc-950 px-2 py-0.5 tabular-nums shrink-0">
+            <span className="font-mono text-sm font-semibold text-[#0a3d2a] bg-[#e3f1e8] border border-[#b8dec9] px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
               {intelligenceLevel}%
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            <div className="w-full h-1.5 bg-zinc-200 overflow-hidden">
-              <div
-                className="h-full bg-zinc-950 transition-all duration-300"
-                style={{ width: `${Math.min(100, intelligenceLevel)}%` }}
-              />
-            </div>
+          <div className="space-y-3">
+            <progress
+              className="pt-progress w-full"
+              value={Math.min(100, intelligenceLevel)}
+              max={100}
+              aria-label="Nível de aprendizado do cérebro evolutivo da IA"
+            />
 
             <button
               type="button"
+              aria-expanded={isBrainExpanded}
               onClick={() => {
                 soundEngine.playMechanicalClick('secondary');
                 setIsBrainExpanded((prev) => !prev);
               }}
-              className="btn-swiss w-full min-h-[38px] px-3 py-1.5 bg-[#f5f5f3] hover:bg-zinc-950 text-zinc-800 hover:text-[#d9f500] border border-zinc-200 hover:border-zinc-950 font-mono text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between cursor-pointer"
+              className="pt-btn w-full min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#f6f9f7] hover:bg-[#e3f1e8] text-[#0a3d2a] border border-[#cdd9d1] hover:border-[#0f6b43] text-xs font-semibold flex items-center justify-between cursor-pointer"
             >
-              <span>{isBrainExpanded ? 'Ocultar Aprendizados & Ranking' : 'Explorar Aprendizados & Ensinar IA'}</span>
+              <span>
+                {isBrainExpanded
+                  ? 'Ocultar aprendizados e ranking'
+                  : 'Explorar aprendizados e ensinar IA'}
+              </span>
               <ChevronDown
                 className={`w-4 h-4 transition-transform ${isBrainExpanded ? 'rotate-180' : ''}`}
               />
@@ -1289,37 +1292,48 @@ export function AutomationPanel({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="overflow-hidden bg-white border border-zinc-900 p-4 sm:p-5 space-y-4"
+            className="overflow-hidden pt-card border-[#b8dec9] p-4 sm:p-5 space-y-4"
           >
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Ranking Adaptativo */}
-              <div className="border border-zinc-200 p-3.5 space-y-2.5 bg-[#fafaf9]">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900 flex items-center gap-1.5">
-                    <Target size={13} /> Ranking Adaptativo de Nichos
+              {/* Ranking Adaptativo com Gráfico BarrasRankingSvg + Ver em tabela */}
+              <div className="border border-[#e1e8e3] rounded-[14px] p-4 space-y-3 bg-[#f6f9f7]">
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                    <Target size={14} className="text-[#0f6b43]" /> Ranking adaptativo de nichos
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-500 uppercase">Score IA</span>
+                  <span className="text-[11px] font-medium text-[#5e6e64]">Prioridade IA</span>
                 </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
-                  {(aiLearning?.topSegments || []).length === 0 ? (
-                    <p className="text-xs text-zinc-500 py-3">
-                      Os scores por segmento são calculados conforme os leads respondem.
+                <div className="max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+                  <BarrasRankingSvg
+                    itens={rankingChartItems}
+                    unidade="pts"
+                    vazioTexto="Os scores por segmento aparecem automaticamente conforme os leads respondem."
+                  />
+                </div>
+              </div>
+
+              {/* Sub-Queries Expandidas */}
+              <div className="border border-[#e1e8e3] rounded-[14px] p-4 space-y-3 bg-[#f6f9f7]">
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-[#0f6b43]" /> Rotação anti-repetição de buscas
+                  </span>
+                  <span className="text-[11px] font-medium text-[#5e6e64]">Sub-queries</span>
+                </div>
+                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+                  {(aiLearning?.activeQueryExpansions || []).length === 0 ? (
+                    <p className="text-xs text-[#5e6e64] py-4">
+                      Nenhuma expansão de busca registrada ainda.
                     </p>
                   ) : (
-                    (aiLearning?.topSegments || []).map((seg) => (
+                    (aiLearning?.activeQueryExpansions || []).map((exp) => (
                       <div
-                        key={seg.segment}
-                        className="bg-white border border-zinc-200 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                        key={exp.baseSegment}
+                        className="bg-white border border-[#e1e8e3] rounded-[10px] px-3 py-2 flex items-center justify-between gap-2 text-xs"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-zinc-950 truncate">{seg.segment}</div>
-                          <div className="font-mono text-[10px] text-zinc-500 tabular-nums">
-                            {seg.dispatchedCount} abordados · {seg.repliedCount} resp ({seg.replyRate}%) ·{' '}
-                            <strong className="text-amber-700">{seg.qualifiedCount} qualif.</strong>
-                          </div>
-                        </div>
-                        <span className="px-2 py-0.5 bg-zinc-950 text-[#d9f500] font-mono text-[10px] font-bold shrink-0 tabular-nums">
-                          {seg.priorityScore}
+                        <span className="text-[#5e6e64] truncate">{nomeProprio(exp.baseSegment)}</span>
+                        <span className="font-mono text-[11px] text-[#0f6b43] font-semibold truncate">
+                          → &ldquo;{exp.nextExpandedQuery}&rdquo; (#{exp.variantIndex + 1})
                         </span>
                       </div>
                     ))
@@ -1327,67 +1341,44 @@ export function AutomationPanel({
                 </div>
               </div>
 
-              {/* Sub-Queries Expandidas */}
-              <div className="border border-zinc-200 p-3.5 space-y-2.5 bg-[#fafaf9]">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900 flex items-center gap-1.5">
-                    <Sparkles size={13} /> Rotação Anti-Repetição de Buscas
-                  </span>
-                  <span className="font-mono text-[10px] text-zinc-500 uppercase">Sub-Queries</span>
-                </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
-                  {(aiLearning?.activeQueryExpansions || []).map((exp) => (
-                    <div
-                      key={exp.baseSegment}
-                      className="bg-white border border-zinc-200 px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]"
-                    >
-                      <span className="text-zinc-500 truncate">{exp.baseSegment}</span>
-                      <span className="text-emerald-800 font-semibold truncate">
-                        → &quot;{exp.nextExpandedQuery}&quot; (#{exp.variantIndex + 1})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Lições Aprendidas */}
-              <div className="border border-zinc-200 p-3.5 space-y-2.5 bg-[#fafaf9]">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900">
-                    Lições Aprendidas Ativas
+              <div className="border border-[#e1e8e3] rounded-[14px] p-4 space-y-3 bg-[#f6f9f7]">
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815]">
+                    Lições aprendidas ativas
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
-                    {aiLearning?.recentInsights?.length || 0} registradas
+                  <span className="font-mono text-[11px] text-[#5e6e64] tabular-nums">
+                    {pluralizar(aiLearning?.recentInsights?.length || 0, 'registrada')}
                   </span>
                 </div>
                 {!aiLearning?.recentInsights || aiLearning.recentInsights.length === 0 ? (
-                  <p className="text-xs text-zinc-500 py-4 text-center">
-                    Padrões vencedores aparecem automaticamente conforme leads respondem ou você atua no chat.
+                  <p className="text-xs text-[#5e6e64] py-4 text-center">
+                    Padrões vencedores aparecem automaticamente conforme os contatos respondem ou você atua no chat.
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1 custom-scrollbar">
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1 custom-scrollbar">
                     {aiLearning.recentInsights.map((item) => (
                       <div
                         key={item.id}
-                        className="bg-white border border-zinc-200 p-2.5 text-xs flex items-start justify-between gap-2"
+                        className="bg-white border border-[#e1e8e3] rounded-[12px] p-3 text-xs flex items-start justify-between gap-2"
                       >
                         <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap font-mono text-[10px]">
-                            <span className="px-1.5 py-0.5 bg-[#f5f5f3] border border-zinc-300 font-bold uppercase text-zinc-800">
+                          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                            <span className="px-2 py-0.5 rounded-full bg-[#e3f1e8] border border-[#b8dec9] font-semibold text-[#0a3d2a]">
                               {item.type === 'winning_dialog'
                                 ? 'Conversão'
                                 : item.type === 'human_style'
-                                ? 'Estilo Humano'
+                                ? 'Estilo humano'
                                 : item.type === 'custom_rule'
-                                ? 'Regra Ensinada'
+                                ? 'Regra ensinada'
                                 : 'Insight'}
                             </span>
-                            <span className="text-zinc-500">{item.segment}</span>
+                            <span className="text-[#5e6e64]">{nomeProprio(item.segment)}</span>
                           </div>
-                          <p className="text-zinc-800 text-xs leading-snug">{item.lesson}</p>
+                          <p className="text-[#111815] text-xs leading-snug">{item.lesson}</p>
                           {item.effectiveResponse && (
-                            <p className="text-[11px] text-emerald-800 italic">
-                              Modelo: &quot;{item.effectiveResponse}&quot;
+                            <p className="text-[11px] text-[#0f6b43] italic">
+                              Modelo: &ldquo;{item.effectiveResponse}&rdquo;
                             </p>
                           )}
                         </div>
@@ -1401,7 +1392,7 @@ export function AutomationPanel({
                             fetchStatus();
                           }}
                           aria-label="Remover aprendizado"
-                          className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer shrink-0"
+                          className="p-1.5 rounded-[8px] text-[#5e6e64] hover:text-[#cf4a48] hover:bg-[#fdeeee] cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1412,33 +1403,33 @@ export function AutomationPanel({
               </div>
 
               {/* Ensinar Nova Diretriz */}
-              <div className="border border-zinc-200 p-3.5 space-y-2.5 bg-[#fafaf9]">
-                <div className="pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900">
-                    Ensinar Nova Diretriz Permanente
+              <div className="border border-[#e1e8e3] rounded-[14px] p-4 space-y-3 bg-[#f6f9f7]">
+                <div className="pb-2.5 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815]">
+                    Ensinar nova diretriz permanente
                   </span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <input
                     type="text"
                     value={customRuleSegment}
                     onChange={(e) => setCustomRuleSegment(e.target.value)}
                     placeholder="Segmento (ou deixe vazio para todos)"
-                    className="w-full min-h-[38px] bg-white border border-zinc-300 focus:border-zinc-950 px-3 py-1.5 text-xs focus:outline-none"
+                    className="w-full min-h-[42px] rounded-[10px] bg-white border border-[#cdd9d1] focus:border-[#0f6b43] px-3 py-1.5 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={customRuleLesson}
                     onChange={(e) => setCustomRuleLesson(e.target.value)}
                     placeholder="Regra (ex: Pedido mínimo é de 1 tonelada)"
-                    className="w-full min-h-[38px] bg-white border border-zinc-300 focus:border-zinc-950 px-3 py-1.5 text-xs focus:outline-none"
+                    className="w-full min-h-[42px] rounded-[10px] bg-white border border-[#cdd9d1] focus:border-[#0f6b43] px-3 py-1.5 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={customRuleReply}
                     onChange={(e) => setCustomRuleReply(e.target.value)}
                     placeholder="Exemplo de resposta ideal (opcional)"
-                    className="w-full min-h-[38px] bg-white border border-zinc-300 focus:border-zinc-950 px-3 py-1.5 text-xs focus:outline-none"
+                    className="w-full min-h-[42px] rounded-[10px] bg-white border border-[#cdd9d1] focus:border-[#0f6b43] px-3 py-1.5 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1469,9 +1460,9 @@ export function AutomationPanel({
                         setIsSavingCustomRule(false);
                       }
                     }}
-                    className="btn-swiss w-full min-h-[40px] bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase cursor-pointer disabled:opacity-50"
+                    className="pt-btn w-full min-h-[44px] rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {isSavingCustomRule ? 'Salvando...' : 'Salvar Diretriz na IA'}
+                    {isSavingCustomRule ? 'Salvando...' : 'Salvar diretriz na IA'}
                   </button>
                 </div>
               </div>
@@ -1480,141 +1471,137 @@ export function AutomationPanel({
         )}
       </AnimatePresence>
 
-      {/* 3. FUNIL INTERATIVO DE MÉTRICAS (4 KPIs SUÍÇOS) */}
+      {/* 3. FUNIL INTERATIVO DE MÉTRICAS (4 KPIs ORGÂNICOS) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
+          aria-pressed={activeKanbanTab === 'pending'}
           onClick={() => {
             soundEngine.playMechanicalClick('secondary');
             setActiveKanbanTab(activeKanbanTab === 'pending' ? 'all' : 'pending');
           }}
-          className={`text-left bg-white border p-4 transition-colors cursor-pointer ${
+          className={`pt-btn text-left pt-card p-4 transition-all cursor-pointer ${
             activeKanbanTab === 'pending'
-              ? 'border-zinc-950 border-t-2 border-t-zinc-950 bg-[#fafaf9]'
-              : 'border-zinc-200 hover:border-zinc-900'
+              ? 'border-[#0f6b43] bg-[#f1f8f3] ring-1 ring-[#0f6b43]/15'
+              : 'hover:border-[#0f6b43]/50'
           }`}
         >
-          <div className="flex items-center justify-between text-zinc-500">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold">
-              Na Fila
-            </span>
-            <Building2 className="w-4 h-4 text-zinc-400 shrink-0" />
+          <div className="flex items-center justify-between text-[#5e6e64]">
+            <span className="text-xs font-medium">… Na fila</span>
+            <Building2 className="w-4 h-4 text-[#5e6e64] shrink-0" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold text-zinc-950 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-semibold text-[#111815] tabular-nums">
               {pendingCount}
             </span>
-            <span className="font-mono text-[11px] text-zinc-500">prontos</span>
+            <span className="text-xs text-[#5e6e64]">prontos</span>
           </div>
-          <p className="font-mono text-[10px] text-zinc-400 mt-1 tabular-nums">
+          <p className="text-[11px] text-[#5e6e64] mt-1 tabular-nums">
             +{metrics?.minedToday || 0} minerados hoje
           </p>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeKanbanTab === 'sent'}
           onClick={() => {
             soundEngine.playMechanicalClick('secondary');
             setActiveKanbanTab(activeKanbanTab === 'sent' ? 'all' : 'sent');
           }}
-          className={`text-left bg-white border p-4 transition-colors cursor-pointer ${
+          className={`pt-btn text-left pt-card p-4 transition-all cursor-pointer ${
             activeKanbanTab === 'sent'
-              ? 'border-zinc-950 border-t-2 border-t-zinc-950 bg-[#fafaf9]'
-              : 'border-zinc-200 hover:border-zinc-900'
+              ? 'border-[#0f6b43] bg-[#f1f8f3] ring-1 ring-[#0f6b43]/15'
+              : 'hover:border-[#0f6b43]/50'
           }`}
         >
-          <div className="flex items-center justify-between text-zinc-500">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold">
-              Disparados Hoje
-            </span>
-            <Send className="w-4 h-4 text-zinc-700 shrink-0" />
+          <div className="flex items-center justify-between text-[#5e6e64]">
+            <span className="text-xs font-medium">✓ Disparados hoje</span>
+            <Send className="w-4 h-4 text-[#0f6b43] shrink-0" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-extrabold text-zinc-950 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="font-mono text-2xl font-semibold text-[#111815] tabular-nums">
               {leadsDispatchedToday}
             </span>
-            <span className="font-mono text-xs text-zinc-400 tabular-nums">/ {dailyQuota}</span>
+            <span className="font-mono text-xs text-[#5e6e64] tabular-nums">/ {dailyQuota}</span>
           </div>
-          <div className="w-full h-1 bg-zinc-200 mt-2 overflow-hidden">
-            <div
-              className="h-full bg-zinc-950 transition-all"
-              style={{ width: `${dispatchProgress}%` }}
-            />
-          </div>
+          <progress
+            className="pt-progress w-full mt-2.5"
+            value={Math.min(leadsDispatchedToday, Math.max(1, dailyQuota))}
+            max={Math.max(1, dailyQuota)}
+            aria-label="Progresso diário de disparos da automação"
+          />
         </button>
 
         <button
           type="button"
+          aria-pressed={activeKanbanTab === 'chatting'}
           onClick={() => {
             soundEngine.playMechanicalClick('secondary');
             setActiveKanbanTab(activeKanbanTab === 'chatting' ? 'all' : 'chatting');
           }}
-          className={`text-left bg-white border p-4 transition-colors cursor-pointer ${
+          className={`pt-btn text-left pt-card p-4 transition-all cursor-pointer ${
             activeKanbanTab === 'chatting'
-              ? 'border-emerald-600 border-t-2 border-t-emerald-600 bg-emerald-50/30'
-              : 'border-zinc-200 border-t-2 border-t-emerald-600 hover:border-emerald-600'
+              ? 'border-[#f0b040] bg-[#fdf6e7] ring-1 ring-[#f0b040]/25'
+              : 'hover:border-[#f0b040]'
           }`}
         >
-          <div className="flex items-center justify-between text-emerald-800">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold">
-              Em Conversa
-            </span>
-            <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="flex items-center justify-between text-[#7a4b06]">
+            <span className="text-xs font-medium">! Em conversa</span>
+            <MessageSquare className="w-4 h-4 text-[#f0b040] shrink-0" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold text-emerald-700 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-semibold text-[#7a4b06] tabular-nums">
               {chattingCount}
             </span>
-            <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
-              {totalRepliedCount} resp.
+            <span className="text-xs text-[#5e6e64] tabular-nums">
+              {pluralizar(totalRepliedCount, 'resposta')}
             </span>
           </div>
-          <p className="font-mono text-[10px] text-zinc-400 mt-1">Atendimento ativo IA SDR</p>
+          <p className="text-[11px] text-[#5e6e64] mt-1">Atendimento ativo pela IA SDR</p>
         </button>
 
         <button
           type="button"
+          aria-pressed={activeKanbanTab === 'qualified'}
           onClick={() => {
             soundEngine.playMechanicalClick('secondary');
             setActiveKanbanTab(activeKanbanTab === 'qualified' ? 'all' : 'qualified');
           }}
-          className={`text-left bg-white border p-4 transition-colors cursor-pointer ${
+          className={`pt-btn text-left pt-card p-4 transition-all cursor-pointer ${
             activeKanbanTab === 'qualified'
-              ? 'border-amber-600 border-t-2 border-t-amber-500 bg-amber-50/40'
-              : 'border-zinc-200 border-t-2 border-t-amber-500 hover:border-amber-500'
+              ? 'border-[#0f6b43] bg-[#e3f1e8] ring-1 ring-[#0f6b43]/20'
+              : 'hover:border-[#34b27b]'
           }`}
         >
-          <div className="flex items-center justify-between text-amber-800">
-            <span className="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold">
-              Qualificados
-            </span>
-            <Flame className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="flex items-center justify-between text-[#0a3d2a]">
+            <span className="text-xs font-medium">✓ Qualificados</span>
+            <Flame className="w-4 h-4 text-[#0f6b43] shrink-0" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold text-amber-700 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-semibold text-[#0a3d2a] tabular-nums">
               {qualifiedCount}
             </span>
             {disqualifiedCount > 0 && (
-              <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                · {disqualifiedCount} desc.
+              <span className="text-xs text-[#5e6e64] tabular-nums">
+                · {disqualifiedCount} sem interesse
               </span>
             )}
           </div>
-          <p className="font-mono text-[10px] text-zinc-400 mt-1">Prontos para fechamento</p>
+          <p className="text-[11px] text-[#5e6e64] mt-1">Prontos para fechamento</p>
         </button>
       </div>
 
       {/* 4. PIPELINE DE LEADS (COM BUSCA INSTANTÂNEA, FILTRO DE DATA E ESTÁGIOS) */}
-      <div className="bg-white border border-zinc-200">
+      <div className="pt-card overflow-hidden">
         {/* Cabeçalho + Filtros do Pipeline */}
-        <div className="p-4 border-b border-zinc-200 flex flex-col gap-3">
+        <div className="p-4 sm:p-5 border-b border-[#e1e8e3] flex flex-col gap-3.5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <Layers className="w-4 h-4 text-zinc-900 shrink-0" />
-              <h2 className="text-base font-extrabold tracking-tight text-zinc-950">
-                Pipeline de Leads
+              <Layers className="w-4 h-4 text-[#0f6b43] shrink-0" />
+              <h2 className="text-base font-semibold tracking-tight text-[#111815]">
+                Pipeline de contatos
               </h2>
-              <span className="font-mono text-xs font-bold bg-[#f5f5f3] border border-zinc-200 px-2 py-0.5 text-zinc-700 tabular-nums">
+              <span className="font-mono text-xs font-semibold bg-[#f1f8f3] border border-[#b8dec9] px-2.5 py-0.5 rounded-full text-[#0a3d2a] tabular-nums">
                 {filteredLeads.length}
                 {activeDateFilter !== 'all' || pipelineSearch ? ` / ${leads.length}` : ''}
               </span>
@@ -1623,8 +1610,8 @@ export function AutomationPanel({
             {/* Busca Instantânea no Pipeline */}
             <div className="relative w-full md:w-80">
               <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
               />
               <input
                 type="text"
@@ -1632,50 +1619,55 @@ export function AutomationPanel({
                 onChange={(e) => setPipelineSearch(e.target.value)}
                 aria-label="Buscar leads no pipeline da automação"
                 placeholder="Buscar empresa, telefone, cidade..."
-                className="w-full min-h-[38px] pl-9 pr-8 py-1.5 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 focus:bg-white text-xs text-zinc-950 placeholder:text-zinc-400 focus:outline-none"
+                className="w-full min-h-[42px] pl-10 pr-9 py-1.5 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white text-[16px] sm:text-xs text-[#111815] placeholder:text-[#5e6e64] focus:outline-none"
               />
               {pipelineSearch && (
                 <button
                   type="button"
                   onClick={() => setPipelineSearch('')}
                   aria-label="Limpar busca do pipeline"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5e6e64] hover:text-[#111815] cursor-pointer"
                 >
-                  <X size={13} />
+                  <X size={14} />
                 </button>
               )}
             </div>
           </div>
 
           {/* Filtro por Data */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-zinc-100">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 flex items-center gap-1 mr-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-[#e1e8e3]">
+            <div className="pt-chips">
+              <span className="text-xs font-medium text-[#5e6e64] flex items-center gap-1 mr-1">
                 <Calendar className="w-3.5 h-3.5" /> Período:
               </span>
               {(
                 [
                   { id: 'today', label: 'Hoje', count: dateCounts.today },
                   { id: 'yesterday', label: 'Ontem', count: dateCounts.yesterday },
-                  { id: '7days', label: '7 Dias', count: dateCounts.sevenDays },
+                  { id: '7days', label: '7 dias', count: dateCounts.sevenDays },
                   { id: 'all', label: 'Todos', count: dateCounts.all },
                 ] as const
               ).map((d) => (
                 <button
                   key={d.id}
                   type="button"
+                  aria-pressed={activeDateFilter === d.id}
                   onClick={() => {
                     soundEngine.playMechanicalClick('secondary');
                     setActiveDateFilter(d.id);
                   }}
-                  className={`min-h-[34px] px-2.5 py-1 font-mono text-[11px] font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                  className={`pt-btn min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer tabular-nums ${
                     activeDateFilter === d.id
-                      ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                      : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-900'
+                      ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                      : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                   }`}
                 >
                   <span>{d.label}</span>
-                  <span className={activeDateFilter === d.id ? 'text-zinc-300' : 'text-zinc-400'}>
+                  <span
+                    className={`font-mono text-[11px] ${
+                      activeDateFilter === d.id ? 'text-[#7fe0b0]' : 'text-[#5e6e64]'
+                    }`}
+                  >
                     {d.count}
                   </span>
                 </button>
@@ -1695,7 +1687,7 @@ export function AutomationPanel({
                   }
                 }}
                 aria-label="Selecionar data específica"
-                className="min-h-[34px] px-2.5 py-1 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 font-mono text-[11px] text-zinc-800 focus:outline-none cursor-pointer"
+                className="min-h-[38px] px-3 py-1 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] font-mono text-xs text-[#111815] focus:outline-none cursor-pointer"
               />
               {activeDateFilter === 'custom' && customFilterDate && (
                 <button
@@ -1705,7 +1697,7 @@ export function AutomationPanel({
                     setActiveDateFilter('today');
                   }}
                   aria-label="Voltar para Hoje"
-                  className="p-1.5 border border-zinc-200 text-zinc-500 hover:text-red-600 cursor-pointer"
+                  className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] border border-[#cdd9d1] text-[#5e6e64] hover:text-[#cf4a48] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1713,37 +1705,38 @@ export function AutomationPanel({
             </div>
           </div>
 
-          {/* Abas de Estágio */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap font-mono text-[11px]">
+          {/* Abas de Estágio em chips edge-to-edge */}
+          <div className="pt-chips">
             {(
               [
                 { id: 'all', label: 'Todos', count: leadsFilteredByDate.length },
-                { id: 'pending', label: 'Na Fila', count: pendingCount },
-                { id: 'sent', label: 'Aguardando', count: sentWaitCount },
-                { id: 'chatting', label: 'Em Conversa', count: chattingCount },
-                { id: 'qualified', label: 'Qualificados', count: qualifiedCount },
-                { id: 'disqualified', label: 'Sem Interesse', count: disqualifiedCount },
+                { id: 'pending', label: '… Na fila', count: pendingCount },
+                { id: 'sent', label: '✓ Enviados', count: sentWaitCount },
+                { id: 'chatting', label: '! Em conversa', count: chattingCount },
+                { id: 'qualified', label: '✓ Qualificados', count: qualifiedCount },
+                { id: 'disqualified', label: '– Sem interesse', count: disqualifiedCount },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={activeKanbanTab === tab.id}
                 onClick={() => {
                   soundEngine.playMechanicalClick('secondary');
                   setActiveKanbanTab(tab.id);
                 }}
-                className={`min-h-[36px] px-3 py-1 border transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 tabular-nums ${
+                className={`pt-btn min-h-[38px] px-3.5 py-1 rounded-full border text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums ${
                   activeKanbanTab === tab.id
-                    ? 'bg-[#d9f500] text-zinc-950 border-zinc-950 font-bold'
-                    : 'bg-[#fafaf9] text-zinc-600 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
+                    ? 'bg-[#0f6b43] text-white border-[#0f6b43]'
+                    : 'bg-[#f6f9f7] text-[#2b3a31] border-[#e1e8e3] hover:border-[#0f6b43]'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] px-1 py-0.2 ${
+                  className={`font-mono text-[11px] px-1.5 py-0.2 rounded-full ${
                     activeKanbanTab === tab.id
-                      ? 'bg-zinc-950 text-[#d9f500]'
-                      : 'bg-zinc-200/80 text-zinc-700'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-[#5e6e64]'
                   }`}
                 >
                   {tab.count}
@@ -1755,7 +1748,7 @@ export function AutomationPanel({
               <button
                 type="button"
                 onClick={handleDeleteDisqualified}
-                className="ml-auto min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-50 text-zinc-500 hover:text-red-700 border border-zinc-200 hover:border-red-300 transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+                className="pt-btn sm:ml-auto min-h-[38px] px-3 py-1 rounded-full bg-white hover:bg-[#fdeeee] text-[#5e6e64] hover:text-[#8a1f1d] border border-[#cdd9d1] hover:border-[#f3c9c6] text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Limpar ({disqualifiedCount})</span>
@@ -1765,25 +1758,27 @@ export function AutomationPanel({
         </div>
 
         {/* Grade de Leads do Pipeline */}
-        <div className="p-4">
+        <div className="p-4 sm:p-5">
           {filteredLeads.length === 0 ? (
-            <div className="py-12 px-4 border border-dashed border-zinc-300 bg-[#fafaf9] text-center flex flex-col items-center gap-3">
-              <Calendar className="w-6 h-6 text-zinc-400" />
+            <div className="py-12 px-4 rounded-[16px] border border-dashed border-[#cdd9d1] bg-[#f6f9f7] text-center flex flex-col items-center gap-3">
+              <div className="w-11 h-11 rounded-[14px] bg-[#e3f1e8] text-[#0f6b43] flex items-center justify-center">
+                <Calendar className="w-5 h-5" />
+              </div>
               <div>
-                <h3 className="text-sm font-bold text-zinc-950">
+                <h3 className="text-sm font-semibold text-[#111815]">
                   {leads.length === 0
-                    ? 'Nenhum lead na esteira da automação'
+                    ? 'Nenhum contato na esteira da automação'
                     : pipelineSearch
-                    ? `Nenhum lead encontrado para "${pipelineSearch}"`
+                    ? `Nenhum contato encontrado para "${pipelineSearch}"`
                     : leadsFilteredByDate.length === 0
-                    ? 'Nenhum lead registrado neste período'
-                    : 'Nenhum lead neste estágio'}
+                    ? 'Nenhum contato registrado neste período'
+                    : 'Nenhum contato neste estágio'}
                 </h3>
-                <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
+                <p className="text-xs text-[#5e6e64] mt-1 max-w-md mx-auto leading-relaxed">
                   {leads.length === 0
-                    ? 'Importe leads das buscas Locais/Indústrias, cadastre um lead manual ou rode um ciclo de mineração.'
+                    ? 'Importe contatos das buscas Locais ou Indústrias, cadastre manualmente ou rode um ciclo de mineração.'
                     : leadsFilteredByDate.length === 0
-                    ? `Existem ${leads.length} lead(s) distribuídos em outros períodos.`
+                    ? `Existem ${pluralizar(leads.length, 'contato')} distribuídos em outros períodos.`
                     : 'Altere o estágio ou limpe os filtros para visualizar outros contatos.'}
                 </p>
               </div>
@@ -1792,28 +1787,28 @@ export function AutomationPanel({
                   <button
                     type="button"
                     onClick={() => setActiveDateFilter('all')}
-                    className="btn-swiss min-h-[40px] px-4 py-2 bg-zinc-950 text-[#d9f500] font-mono text-xs font-bold uppercase cursor-pointer"
+                    className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
                   >
-                    Ver Todos ({leads.length})
+                    Ver todos ({leads.length})
                   </button>
                 )}
                 {pipelineSearch && (
                   <button
                     type="button"
                     onClick={() => setPipelineSearch('')}
-                    className="btn-swiss min-h-[40px] px-4 py-2 bg-white border border-zinc-300 text-zinc-800 font-mono text-xs font-semibold uppercase cursor-pointer"
+                    className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-white border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                   >
-                    Limpar Busca
+                    Limpar busca
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => handleRunCycleNow(false)}
                   disabled={isCycling}
-                  className="btn-swiss min-h-[40px] px-4 py-2 bg-[#d9f500] text-zinc-950 border border-zinc-950 font-mono text-xs font-bold uppercase flex items-center gap-1.5 cursor-pointer"
+                  className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  <span>{isCycling ? 'Minerando...' : 'Minerar Leads Agora'}</span>
+                  <span>{isCycling ? 'Minerando...' : 'Minerar contatos agora'}</span>
                 </button>
               </div>
             </div>
@@ -1823,104 +1818,120 @@ export function AutomationPanel({
                 const isDisq = lead.status === 'disqualified' || lead.interest_level === 'none';
                 const isQualified =
                   !isDisq && (lead.status === 'qualified' || lead.interest_level === 'high');
-                const isBeingTyped =
-                  currentlyTyping && isSamePhone(currentlyTyping.phone, lead.phone);
+                const isBeingTyped = Boolean(
+                  currentlyTyping && isSamePhone(currentlyTyping.phone, lead.phone)
+                );
                 const hasReplied = !isDisq && (lead.status === 'chatting' || Boolean(lead.last_reply_at));
 
+                const visual = getAutomationStatusVisual(lead.status, {
+                  isBeingTyped,
+                  isQualified,
+                  hasReplied,
+                });
+
+                const displayCompany = nomeProprio(lead.company_name);
+                const timestampRaw = lead.last_reply_at || lead.dispatched_at || lead.created_at;
+                const timestampPrefix = lead.last_reply_at
+                  ? 'Respondeu em'
+                  : lead.dispatched_at
+                  ? 'Enviado em'
+                  : 'Cadastrado em';
+
                 const cardAccent = isBeingTyped
-                  ? 'border-emerald-500 border-t-2 border-t-emerald-600 bg-emerald-50/40'
+                  ? 'border-[#1e9e63] bg-[#f1f8f3]/80'
                   : isQualified
-                  ? 'border-amber-400 border-t-2 border-t-amber-500 bg-amber-50/20'
+                  ? 'border-[#34b27b] bg-[#f1f8f3]/55'
                   : hasReplied
-                  ? 'border-emerald-300 border-t-2 border-t-emerald-600 bg-white'
-                  : 'border-zinc-200 hover:border-zinc-900 bg-white';
+                  ? 'border-[#f2d9a2] bg-white'
+                  : 'border-[#e1e8e3] hover:border-[#0f6b43]/50 bg-white';
 
                 return (
                   <article
                     key={lead.id}
-                    className={`border p-4 transition-colors flex flex-col justify-between gap-3 ${cardAccent}`}
+                    className={`rounded-[16px] border p-4 transition-colors flex flex-col justify-between gap-3 shadow-[0_1px_2px_rgba(16,40,28,0.03)] ${cardAccent}`}
                   >
                     <div className="flex flex-col gap-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="font-bold text-sm text-zinc-950 leading-snug line-clamp-1">
-                            {lead.company_name}
+                          <h3 className="font-semibold text-[15px] text-[#111815] leading-snug line-clamp-1">
+                            {displayCompany}
                           </h3>
-                          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 mt-0.5">
-                            <MapPin className="w-3 h-3 shrink-0 text-zinc-400" />
+                          <div className="flex items-center gap-1.5 text-xs text-[#5e6e64] mt-0.5">
+                            <MapPin className="w-3 h-3 shrink-0 text-[#5e6e64]" />
                             <span className="truncate">
-                              {lead.city || 'São Paulo'} · {lead.segment || 'Indústria'}
+                              {nomeProprio(lead.city || 'São Paulo')} ·{' '}
+                              {nomeProprio(lead.segment || 'Indústria')}
                             </span>
                           </div>
                         </div>
 
                         <span
-                          className={`px-2 py-0.5 font-mono text-[10px] font-bold uppercase border shrink-0 ${
-                            isBeingTyped
-                              ? 'bg-emerald-600 border-emerald-600 text-white animate-pulse'
-                              : isQualified
-                              ? 'bg-amber-50 border-amber-400 text-amber-800'
-                              : hasReplied
-                              ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
-                              : isDisq
-                              ? 'bg-zinc-100 border-zinc-300 text-zinc-500'
-                              : 'bg-[#f5f5f3] border-zinc-200 text-zinc-700'
+                          style={{
+                            backgroundColor: visual.fundo,
+                            color: visual.tinta,
+                            borderColor: visual.borda,
+                          }}
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
+                            isBeingTyped ? 'animate-typing-border-pulse' : ''
                           }`}
                         >
-                          {isBeingTyped
-                            ? 'Digitando'
-                            : isQualified
-                            ? 'Qualificado'
-                            : hasReplied
-                            ? 'Respondeu'
-                            : getStatusLabelPt(lead.status)}
+                          <span aria-hidden="true">{visual.icone}</span>
+                          <span>{visual.rotulo}</span>
                         </span>
                       </div>
 
-                      {/* Telefone + Cópia 1-Clique + Timestamp */}
-                      <div className="bg-[#f5f5f3] border border-zinc-200 px-2.5 py-2 flex items-center justify-between gap-2">
+                      {/* Telefone + Cópia 1-Clique + Timestamp semântico */}
+                      <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[12px] px-3 py-2 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <a
                             href={`https://wa.me/${lead.phone.replace(/\D/g, '')}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-mono text-xs font-bold text-zinc-900 hover:text-emerald-700 inline-flex items-center gap-1 tabular-nums"
+                            className="font-mono text-xs font-semibold text-[#0a3d2a] hover:text-[#0f6b43] inline-flex items-center gap-1 tabular-nums"
                           >
                             <span>{formatPhoneDisplay(lead.phone)}</span>
-                            <ExternalLink className="w-3 h-3 text-zinc-400" />
+                            <ExternalLink className="w-3 h-3 text-[#5e6e64]" />
                           </a>
-                          <div className="font-mono text-[10px] text-zinc-500 mt-0.5 tabular-nums">
-                            {lead.last_reply_at
-                              ? `Resp. ${new Date(lead.last_reply_at).toLocaleDateString('pt-BR')} ${new Date(lead.last_reply_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-                              : lead.dispatched_at
-                              ? `Disp. ${new Date(lead.dispatched_at).toLocaleDateString('pt-BR')} ${new Date(lead.dispatched_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-                              : `Cad. ${new Date(lead.created_at).toLocaleDateString('pt-BR')}`}
+                          <div className="font-mono text-[11px] text-[#5e6e64] mt-0.5 tabular-nums">
+                            {timestampPrefix}{' '}
+                            {timestampRaw ? (
+                              <time dateTime={timestampRaw}>
+                                {new Date(timestampRaw).toLocaleDateString('pt-BR')}
+                                {(lead.last_reply_at || lead.dispatched_at) &&
+                                  ` ${new Date(timestampRaw).toLocaleTimeString('pt-BR', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}`}
+                              </time>
+                            ) : (
+                              '–'
+                            )}
                           </div>
                         </div>
                         <CopyButton value={lead.phone} toastMessage="Telefone copiado" compact />
                       </div>
 
                       {lead.human_takeover && (
-                        <span className="self-start font-mono text-[10px] font-bold uppercase bg-red-50 text-red-700 border border-red-300 px-2 py-0.5">
-                          Operador no Controle (IA Pausada)
+                        <span className="self-start text-[11px] font-semibold bg-[#fdeeee] text-[#8a1f1d] border border-[#f3c9c6] px-2.5 py-0.5 rounded-full">
+                          ! Operador no controle (IA pausada)
                         </span>
                       )}
 
                       {lead.qualification_notes && (
-                        <p className="text-xs text-zinc-600 bg-[#fafaf9] border-l-2 border-zinc-400 pl-2.5 py-1 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-[#2b3a31] bg-[#f6f9f7] border-l-2 border-[#0f6b43] rounded-r-[8px] pl-2.5 pr-2 py-1.5 line-clamp-2 leading-relaxed">
                           {lead.qualification_notes}
                         </p>
                       )}
                     </div>
 
-                    {/* Ações Fitts' Law (>= 40px) */}
-                    <div className="pt-2.5 border-t border-zinc-100 flex items-center gap-1.5">
+                    {/* Ações com toque confortável (>= 42px) */}
+                    <div className="pt-2.5 border-t border-[#e1e8e3] flex items-center gap-1.5">
                       {lead.status === 'pending' && (
                         <button
                           type="button"
                           onClick={() => handleDispatchSingleLead(lead)}
                           disabled={dispatchingLeadId === lead.id}
-                          className="btn-swiss min-h-[40px] px-3 py-1.5 bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 border border-zinc-950 font-mono text-[11px] font-bold uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                          className="pt-btn min-h-[42px] px-3 py-1.5 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
                         >
                           <Zap className="w-3.5 h-3.5" />
                           <span>{dispatchingLeadId === lead.id ? '...' : 'Disparar'}</span>
@@ -1933,10 +1944,10 @@ export function AutomationPanel({
                           soundEngine.playMechanicalClick('secondary');
                           setSelectedLeadForChat(lead);
                         }}
-                        className="btn-swiss flex-1 min-h-[40px] px-3 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-white font-mono text-[11px] font-semibold uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="pt-btn flex-1 min-h-[42px] px-3 py-1.5 rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-[#d9f500]" />
-                        <span>Chat</span>
+                        <MessageSquare className="w-3.5 h-3.5 text-[#7fe0b0]" />
+                        <span>Conversa</span>
                       </button>
 
                       <button
@@ -1948,10 +1959,10 @@ export function AutomationPanel({
                         title={
                           lead.human_takeover ? 'Devolver conversa para IA' : 'Assumir conversa (pausar IA)'
                         }
-                        className={`btn-swiss min-h-[40px] min-w-[40px] p-2 border flex items-center justify-center cursor-pointer ${
+                        className={`pt-btn min-h-[42px] min-w-[42px] p-2 rounded-[10px] border flex items-center justify-center cursor-pointer ${
                           lead.human_takeover
-                            ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
-                            : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950'
+                            ? 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6] hover:bg-[#f9dede]'
+                            : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                         }`}
                       >
                         <UserCheck className="w-4 h-4" />
@@ -1960,9 +1971,9 @@ export function AutomationPanel({
                       <button
                         type="button"
                         onClick={() => handleDeleteLead(lead)}
-                        aria-label={`Excluir ${lead.company_name}`}
-                        title="Excluir lead e histórico"
-                        className="btn-swiss min-h-[40px] min-w-[40px] p-2 bg-white hover:bg-red-50 text-zinc-400 hover:text-red-600 border border-zinc-200 hover:border-red-300 flex items-center justify-center cursor-pointer shrink-0"
+                        aria-label={`Excluir ${displayCompany}`}
+                        title="Excluir contato e histórico"
+                        className="pt-btn min-h-[42px] min-w-[42px] p-2 rounded-[10px] bg-white hover:bg-[#fdeeee] text-[#5e6e64] hover:text-[#cf4a48] border border-[#e1e8e3] hover:border-[#f3c9c6] flex items-center justify-center cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1975,35 +1986,36 @@ export function AutomationPanel({
         </div>
       </div>
 
-      {/* 5. CONSOLE DE AUDITORIA RECOLHÍVEL (TELEMETRIA TÉCNICA) */}
-      <div className="bg-zinc-950 border border-zinc-900 text-zinc-100">
+      {/* 5. CONSOLE DE AUDITORIA RECOLHÍVEL */}
+      <div className="bg-[#0a3d2a] border border-[#0c4f36] rounded-[16px] text-white overflow-hidden shadow-[0_8px_20px_-14px_rgba(10,61,42,0.3)]">
         <button
           type="button"
+          aria-expanded={isConsoleOpen}
           onClick={() => setIsConsoleOpen((prev) => !prev)}
-          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-900 transition-colors cursor-pointer"
+          className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/5 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Terminal className="w-4 h-4 text-[#d9f500] shrink-0" />
-            <span className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-100 shrink-0">
-              Console de Auditoria ({logs.length})
+            <Terminal className="w-4 h-4 text-[#7fe0b0] shrink-0" />
+            <span className="text-xs font-semibold text-white shrink-0">
+              Registro técnico de eventos ({logs.length})
             </span>
             {!isConsoleOpen && logs[0] && (
-              <span className="hidden sm:inline font-mono text-[11px] text-zinc-400 truncate">
+              <span className="hidden sm:inline font-mono text-[11px] text-white/65 truncate">
                 — {logs[0].details}
               </span>
             )}
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform ${
+            className={`w-4 h-4 text-[#7fe0b0] shrink-0 transition-transform ${
               isConsoleOpen ? 'rotate-180' : ''
             }`}
           />
         </button>
 
         {isConsoleOpen && (
-          <div className="px-4 pb-4 pt-2 border-t border-zinc-800 font-mono text-xs space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
+          <div className="px-4 pb-4 pt-2 border-t border-white/10 font-mono text-xs space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
             {logs.length === 0 ? (
-              <div className="text-zinc-500">Aguardando eventos do robô...</div>
+              <div className="text-white/60">Aguardando eventos do robô...</div>
             ) : (
               logs.map((log) => {
                 const time = new Date(log.created_at).toLocaleTimeString('pt-BR');
@@ -2013,16 +2025,18 @@ export function AutomationPanel({
 
                 return (
                   <div key={log.id} className="flex items-start gap-2 text-[11px] leading-relaxed">
-                    <span className="text-zinc-500 shrink-0 tabular-nums">[{time}]</span>
+                    <time dateTime={log.created_at} className="text-white/55 shrink-0 tabular-nums">
+                      [{time}]
+                    </time>
                     <span
-                      className={`shrink-0 uppercase font-bold ${
+                      className={`shrink-0 uppercase font-semibold ${
                         isError
-                          ? 'text-red-400'
+                          ? 'text-[#fca5a5]'
                           : isQual
-                          ? 'text-amber-400'
+                          ? 'text-[#f0b040]'
                           : isDispatch
-                          ? 'text-[#d9f500]'
-                          : 'text-zinc-400'
+                          ? 'text-[#7fe0b0]'
+                          : 'text-white/70'
                       }`}
                     >
                       {log.event_type}:
@@ -2030,10 +2044,10 @@ export function AutomationPanel({
                     <span
                       className={
                         isError
-                          ? 'text-red-300'
+                          ? 'text-[#fdeeee]'
                           : isQual
-                          ? 'text-amber-200 font-semibold'
-                          : 'text-zinc-300'
+                          ? 'text-[#fdf6e7] font-semibold'
+                          : 'text-white/85'
                       }
                     >
                       {log.details}
@@ -2053,7 +2067,7 @@ export function AutomationPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="chat-modal-title"
-            className="fixed inset-0 z-50 bg-zinc-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-50 bg-[#0a2319]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setSelectedLeadForChat(null)}
           >
             <motion.div
@@ -2062,20 +2076,21 @@ export function AutomationPanel({
               exit={{ scale: 0.98, opacity: 0, y: 10 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 w-full max-w-2xl h-[90dvh] sm:h-[620px] flex flex-col shadow-2xl pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-2xl h-[90dvh] sm:h-[620px] flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
               {/* Header do Chat */}
-              <div className="px-4 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-2 bg-[#fafaf9]">
+              <div className="px-4 py-3.5 border-b border-[#e1e8e3] flex items-center justify-between gap-2 bg-[#f6f9f7]">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 bg-zinc-950 text-[#d9f500] flex items-center justify-center font-mono font-bold text-xs shrink-0">
+                  <div className="w-9 h-9 rounded-[10px] bg-[#0a3d2a] text-[#7fe0b0] flex items-center justify-center font-mono font-semibold text-xs shrink-0">
                     {selectedLeadForChat.company_name.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <h3 id="chat-modal-title" className="font-bold text-sm text-zinc-950 truncate">
-                      {selectedLeadForChat.company_name}
+                    <h3 id="chat-modal-title" className="font-semibold text-sm text-[#111815] truncate">
+                      {nomeProprio(selectedLeadForChat.company_name)}
                     </h3>
-                    <p className="font-mono text-[11px] text-zinc-500 tabular-nums truncate">
-                      {formatPhoneDisplay(selectedLeadForChat.phone)} · {selectedLeadForChat.city}
+                    <p className="font-mono text-[11px] text-[#5e6e64] tabular-nums truncate">
+                      {formatPhoneDisplay(selectedLeadForChat.phone)} ·{' '}
+                      {nomeProprio(selectedLeadForChat.city)}
                     </p>
                   </div>
                 </div>
@@ -2084,10 +2099,10 @@ export function AutomationPanel({
                   <button
                     type="button"
                     onClick={() => handleToggleTakeover(selectedLeadForChat)}
-                    className={`min-h-[36px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase border cursor-pointer ${
+                    className={`pt-btn min-h-[38px] px-3 py-1 rounded-[10px] text-xs font-semibold border cursor-pointer ${
                       selectedLeadForChat.human_takeover
-                        ? 'bg-red-50 text-red-700 border-red-300'
-                        : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950'
+                        ? 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6]'
+                        : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                     }`}
                   >
                     {selectedLeadForChat.human_takeover ? 'Devolver IA' : 'Assumir'}
@@ -2098,15 +2113,15 @@ export function AutomationPanel({
                       setRecordReplyForm({ phone: selectedLeadForChat.phone, message: '' });
                       setIsRecordReplyModalOpen(true);
                     }}
-                    className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-300 font-mono text-[11px] font-semibold uppercase items-center cursor-pointer"
+                    className="hidden sm:inline-flex pt-btn min-h-[38px] px-3 py-1 rounded-[10px] bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs font-semibold items-center cursor-pointer"
                   >
-                    + Simular Resp.
+                    + Simular resp.
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteLead(selectedLeadForChat)}
                     aria-label="Excluir lead"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center bg-white hover:bg-red-50 text-zinc-400 hover:text-red-600 border border-zinc-200 cursor-pointer"
+                    className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center bg-white hover:bg-[#fdeeee] text-[#5e6e64] hover:text-[#cf4a48] border border-[#e1e8e3] cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2114,7 +2129,7 @@ export function AutomationPanel({
                     type="button"
                     onClick={() => setSelectedLeadForChat(null)}
                     aria-label="Fechar chat"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 border border-zinc-200 bg-white cursor-pointer"
+                    className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2123,17 +2138,17 @@ export function AutomationPanel({
 
               {/* Briefing IA */}
               {selectedLeadForChat.qualification_notes && (
-                <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-950">
-                  <strong className="font-mono uppercase text-[10px] mr-1.5">Resumo IA:</strong>
+                <div className="px-4 py-2.5 bg-[#fdf6e7] border-b border-[#f2d9a2] text-xs text-[#7a4b06]">
+                  <strong className="font-semibold mr-1.5">Resumo IA:</strong>
                   {selectedLeadForChat.qualification_notes}
                 </div>
               )}
 
               {/* Mensagens */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#f5f5f3] custom-scrollbar">
+              <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#f6f9f7] custom-scrollbar">
                 {chatMessages.length === 0 ? (
-                  <div className="text-center py-16 text-zinc-500 font-mono text-xs">
-                    Nenhuma mensagem registrada para este lead.
+                  <div className="text-center py-16 text-[#5e6e64] text-xs">
+                    Nenhuma mensagem registrada para este contato.
                   </div>
                 ) : (
                   chatMessages.map((msg) => {
@@ -2145,22 +2160,22 @@ export function AutomationPanel({
                         className={`flex flex-col ${isLead ? 'items-start' : 'items-end'}`}
                       >
                         <div
-                          className={`max-w-[82%] p-3 border text-xs ${
+                          className={`max-w-[82%] p-3 rounded-[14px] border text-xs ${
                             isLead
-                              ? 'bg-white text-zinc-900 border-zinc-200'
+                              ? 'bg-white text-[#111815] border-[#e1e8e3] rounded-tl-none'
                               : isHuman
-                              ? 'bg-amber-50 text-zinc-950 border-amber-300'
-                              : 'bg-zinc-950 text-zinc-100 border-zinc-950'
+                              ? 'bg-[#fdf6e7] text-[#111815] border-[#f2d9a2] rounded-tr-none'
+                              : 'bg-[#0a3d2a] text-white border-[#0c4f36] rounded-tr-none'
                           }`}
                         >
-                          <div className="flex items-center gap-2 mb-1 font-mono text-[10px] opacity-70">
-                            <span className="font-bold uppercase">
-                              {isLead ? 'Lead' : isHuman ? 'Operador' : 'IA SDR'}
+                          <div className="flex items-center gap-2 mb-1 font-mono text-[10px] opacity-75">
+                            <span className="font-semibold uppercase">
+                              {isLead ? 'Contato' : isHuman ? 'Operador' : 'IA SDR'}
                             </span>
-                            <span>·</span>
-                            <span className="tabular-nums">
+                            <span aria-hidden="true">·</span>
+                            <time dateTime={msg.created_at} className="tabular-nums">
                               {new Date(msg.created_at).toLocaleTimeString('pt-BR')}
-                            </span>
+                            </time>
                           </div>
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                         </div>
@@ -2174,19 +2189,19 @@ export function AutomationPanel({
               {/* Input Manual */}
               <form
                 onSubmit={handleSendManualMessage}
-                className="p-3 border-t border-zinc-200 bg-white flex gap-2"
+                className="p-3 border-t border-[#e1e8e3] bg-white flex gap-2"
               >
                 <input
                   type="text"
                   value={manualMessageText}
                   onChange={(e) => setManualMessageText(e.target.value)}
                   placeholder="Digite sua mensagem manual..."
-                  className="flex-1 min-h-[44px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 text-xs text-zinc-950 focus:outline-none"
+                  className="flex-1 min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={isSendingManual || !manualMessageText.trim()}
-                  className="btn-swiss min-h-[44px] px-4 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono font-bold text-xs uppercase flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="pt-btn min-h-[44px] px-4 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Enviar</span>
@@ -2204,7 +2219,7 @@ export function AutomationPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="settings-modal-title"
-            className="fixed inset-0 z-50 bg-zinc-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-50 bg-[#0a2319]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setIsSettingsOpen(false)}
           >
             <motion.div
@@ -2213,49 +2228,55 @@ export function AutomationPanel({
               exit={{ scale: 0.98, opacity: 0, y: 10 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 w-full max-w-3xl max-h-[92dvh] sm:max-h-[86vh] flex flex-col shadow-2xl pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-3xl max-h-[92dvh] sm:max-h-[86vh] flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
               {/* Header */}
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between bg-[#fafaf9]">
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between bg-[#f6f9f7]">
                 <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-zinc-900" />
-                  <h3 id="settings-modal-title" className="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
-                    Configurações da Automação
+                  <Sliders className="w-4 h-4 text-[#0f6b43]" />
+                  <h3 id="settings-modal-title" className="text-base font-semibold text-[#111815]">
+                    Configurações da automação
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsSettingsOpen(false)}
                   aria-label="Fechar configurações"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 border border-zinc-200 bg-white cursor-pointer"
+                  className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Abas Internas do Modal de Configurações */}
-              <div className="px-5 border-b border-zinc-200 bg-white flex items-center gap-1 overflow-x-auto">
+              <div
+                role="tablist"
+                aria-label="Categorias de configuração"
+                className="px-5 border-b border-[#e1e8e3] bg-white flex items-center gap-1 overflow-x-auto"
+              >
                 {(
                   [
-                    { id: 'cadence', label: '01 Perfil & Cadência' },
-                    { id: 'targets', label: '02 Alvos' },
-                    { id: 'message', label: '03 Mensagem' },
-                    { id: 'ai', label: '04 Cérebro IA' },
+                    { id: 'cadence', label: '1. Perfil e cadência' },
+                    { id: 'targets', label: '2. Alvos' },
+                    { id: 'message', label: '3. Mensagem' },
+                    { id: 'ai', label: '4. Cérebro IA' },
                   ] as const
                 ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
+                    role="tab"
+                    aria-selected={settingsTab === t.id}
                     onClick={() => setSettingsTab(t.id)}
-                    className={`relative min-h-[42px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-wide shrink-0 cursor-pointer transition-colors ${
+                    className={`relative min-h-[44px] px-3.5 py-2 text-xs font-medium shrink-0 cursor-pointer transition-colors ${
                       settingsTab === t.id
-                        ? 'text-zinc-950 font-bold'
-                        : 'text-zinc-500 hover:text-zinc-900'
+                        ? 'text-[#0a3d2a] font-semibold'
+                        : 'text-[#5e6e64] hover:text-[#111815]'
                     }`}
                   >
                     {t.label}
                     {settingsTab === t.id && (
-                      <span className="absolute bottom-0 inset-x-0 h-[2px] bg-zinc-950" />
+                      <span className="absolute bottom-0 inset-x-2 h-[2.5px] rounded-full bg-[#0f6b43]" />
                     )}
                   </button>
                 ))}
@@ -2267,40 +2288,40 @@ export function AutomationPanel({
                 {settingsTab === 'cadence' && (
                   <>
                     <div className="space-y-2.5">
-                      <span className="font-mono text-[11px] font-bold uppercase text-zinc-700 block">
-                        Perfil Operacional
+                      <span className="text-xs font-semibold text-[#2b3a31] block">
+                        Perfil operacional
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {/* Gustavo */}
                         <div
-                          className={`p-3.5 border flex flex-col justify-between gap-3 ${
+                          className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
                             editSettings.profile !== 'sergio'
-                              ? 'border-zinc-950 bg-[#fafaf9]'
-                              : 'border-zinc-200 bg-white'
+                              ? 'border-[#0f6b43] bg-[#f1f8f3]'
+                              : 'border-[#e1e8e3] bg-white'
                           }`}
                         >
                           <div>
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-xs text-zinc-950">
-                                Perfil Gustavo · Sites &amp; SEO
+                              <span className="font-semibold text-sm text-[#111815]">
+                                Perfil Gustavo · Sites e SEO
                               </span>
                               {editSettings.profile !== 'sergio' && (
-                                <span className="font-mono text-[9px] bg-[#d9f500] text-zinc-950 font-bold px-1.5 py-0.5 uppercase">
-                                  Ativo
+                                <span className="text-[10px] bg-[#0f6b43] text-white font-semibold px-2 py-0.5 rounded-full">
+                                  ✓ Ativo
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-zinc-500 mt-1">
+                            <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
                               Clínicas, escritórios e empresas locais para criação de sites e posicionamento em IA.
                             </p>
                           </div>
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200">
+                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
                             <button
                               type="button"
                               onClick={() => handleApplyProfilePresetToForm('gustavo')}
-                              className="font-mono text-[11px] underline text-zinc-600 hover:text-zinc-950 cursor-pointer"
+                              className="text-xs font-medium underline text-[#5e6e64] hover:text-[#0a3d2a] cursor-pointer"
                             >
-                              Carregar no form
+                              Carregar no formulário
                             </button>
                             <button
                               type="button"
@@ -2309,43 +2330,43 @@ export function AutomationPanel({
                                 await handleSwitchProfile('gustavo');
                                 setIsSettingsOpen(false);
                               }}
-                              className="min-h-[34px] px-3 py-1 bg-zinc-950 text-[#d9f500] font-mono text-[10px] font-bold uppercase cursor-pointer"
+                              className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
                             >
-                              Ativar Agora
+                              Ativar agora
                             </button>
                           </div>
                         </div>
 
                         {/* Sérgio */}
                         <div
-                          className={`p-3.5 border flex flex-col justify-between gap-3 ${
+                          className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
                             editSettings.profile === 'sergio'
-                              ? 'border-amber-500 bg-amber-50/40'
-                              : 'border-zinc-200 bg-white'
+                              ? 'border-[#f0b040] bg-[#fdf6e7]'
+                              : 'border-[#e1e8e3] bg-white'
                           }`}
                         >
                           <div>
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-xs text-zinc-950">
-                                Perfil Sérgio · Sal Industrial
+                              <span className="font-semibold text-sm text-[#111815]">
+                                Perfil Sérgio · Sal industrial
                               </span>
                               {editSettings.profile === 'sergio' && (
-                                <span className="font-mono text-[9px] bg-amber-500 text-zinc-950 font-bold px-1.5 py-0.5 uppercase">
-                                  Ativo
+                                <span className="text-[10px] bg-[#7a4b06] text-white font-semibold px-2 py-0.5 rounded-full">
+                                  ✓ Ativo
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-zinc-500 mt-1">
+                            <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
                               Indústrias químicas, laticínios, curtumes, frigoríficos e tratamento de água B2B.
                             </p>
                           </div>
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200">
+                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
                             <button
                               type="button"
                               onClick={() => handleApplyProfilePresetToForm('sergio')}
-                              className="font-mono text-[11px] underline text-zinc-600 hover:text-zinc-950 cursor-pointer"
+                              className="text-xs font-medium underline text-[#5e6e64] hover:text-[#7a4b06] cursor-pointer"
                             >
-                              Carregar no form
+                              Carregar no formulário
                             </button>
                             <button
                               type="button"
@@ -2354,19 +2375,19 @@ export function AutomationPanel({
                                 await handleSwitchProfile('sergio');
                                 setIsSettingsOpen(false);
                               }}
-                              className="min-h-[34px] px-3 py-1 bg-amber-500 hover:bg-amber-600 text-zinc-950 font-mono text-[10px] font-bold uppercase cursor-pointer"
+                              className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#7a4b06] hover:bg-[#5e3804] text-white text-xs font-semibold cursor-pointer"
                             >
-                              Ativar Agora
+                              Ativar agora
                             </button>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-200">
-                      <div className="space-y-1">
-                        <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                          Disparos / Dia
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#e1e8e3]">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-[#2b3a31] block">
+                          Disparos por dia
                         </label>
                         <input
                           type="number"
@@ -2402,13 +2423,13 @@ export function AutomationPanel({
                               daily_limit: Number.isNaN(parsed) || parsed < 1 ? 10 : Math.min(500, parsed),
                             });
                           }}
-                          className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono font-bold tabular-nums focus:outline-none"
+                          className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono font-semibold text-[16px] sm:text-xs text-[#111815] tabular-nums focus:outline-none"
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                          Horário Início
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-[#2b3a31] block">
+                          Horário de início
                         </label>
                         <input
                           type="text"
@@ -2417,13 +2438,13 @@ export function AutomationPanel({
                             setEditSettings({ ...editSettings, start_hour: e.target.value })
                           }
                           placeholder="09:00"
-                          className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono tabular-nums focus:outline-none"
+                          className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono text-[16px] sm:text-xs text-[#111815] tabular-nums focus:outline-none"
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                          Horário Término
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-[#2b3a31] block">
+                          Horário de término
                         </label>
                         <input
                           type="text"
@@ -2432,15 +2453,15 @@ export function AutomationPanel({
                             setEditSettings({ ...editSettings, end_hour: e.target.value })
                           }
                           placeholder="17:30"
-                          className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono tabular-nums focus:outline-none"
+                          className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono text-[16px] sm:text-xs text-[#111815] tabular-nums focus:outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                          Intervalo Mínimo (min)
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-[#2b3a31] block">
+                          Intervalo mínimo (min)
                         </label>
                         <input
                           type="number"
@@ -2478,13 +2499,13 @@ export function AutomationPanel({
                               max_interval_mins: Math.max(safeVal, editSettings.max_interval_mins || 35),
                             });
                           }}
-                          className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono font-bold tabular-nums focus:outline-none"
+                          className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono font-semibold text-[16px] sm:text-xs text-[#111815] tabular-nums focus:outline-none"
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                          Intervalo Máximo (min)
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-[#2b3a31] block">
+                          Intervalo máximo (min)
                         </label>
                         <input
                           type="number"
@@ -2521,22 +2542,22 @@ export function AutomationPanel({
                                 : Math.max(editSettings.min_interval_mins || 1, Math.min(240, parsed));
                             setEditSettings({ ...editSettings, max_interval_mins: safeVal });
                           }}
-                          className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono font-bold tabular-nums focus:outline-none"
+                          className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono font-semibold text-[16px] sm:text-xs text-[#111815] tabular-nums focus:outline-none"
                         />
                       </div>
                     </div>
 
-                    <label className="flex items-center gap-2.5 p-3 bg-[#fafaf9] border border-zinc-200 cursor-pointer">
+                    <label className="flex items-center gap-2.5 p-3.5 rounded-[12px] bg-[#f6f9f7] border border-[#e1e8e3] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={editSettings.work_days_only}
                         onChange={(e) =>
                           setEditSettings({ ...editSettings, work_days_only: e.target.checked })
                         }
-                        className="accent-zinc-950 w-4 h-4 cursor-pointer"
+                        className="accent-[#0f6b43] w-4 h-4 rounded cursor-pointer"
                       />
-                      <span className="font-semibold text-zinc-800">
-                        Operar apenas em dias úteis (Segunda a Sexta)
+                      <span className="font-medium text-[#111815]">
+                        Operar apenas em dias úteis (segunda a sexta)
                       </span>
                     </label>
                   </>
@@ -2545,15 +2566,15 @@ export function AutomationPanel({
                 {/* ABA 02: ALVOS DE MINERAÇÃO */}
                 {settingsTab === 'targets' && (
                   <div className="space-y-5">
-                    <div className="space-y-2">
-                      <label className="font-mono text-[11px] font-bold uppercase text-zinc-700 block">
-                        Segmentos Alvo ({editSettings.target_segments.length})
+                    <div className="space-y-2.5">
+                      <label className="text-xs font-semibold text-[#111815] block">
+                        Segmentos alvo ({editSettings.target_segments.length})
                       </label>
                       <div className="flex flex-wrap gap-1.5">
                         {editSettings.target_segments.map((seg) => (
                           <span
                             key={seg}
-                            className="px-2.5 py-1 bg-[#f5f5f3] border border-zinc-300 text-zinc-900 font-mono text-[11px] flex items-center gap-1.5"
+                            className="px-3 py-1 rounded-full bg-[#f1f8f3] border border-[#b8dec9] text-[#0a3d2a] text-xs font-medium flex items-center gap-1.5"
                           >
                             <span>{seg}</span>
                             <button
@@ -2565,7 +2586,7 @@ export function AutomationPanel({
                                 })
                               }
                               aria-label={`Remover segmento ${seg}`}
-                              className="text-zinc-400 hover:text-red-600 cursor-pointer"
+                              className="text-[#5e6e64] hover:text-[#cf4a48] cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -2588,7 +2609,7 @@ export function AutomationPanel({
                             }
                           }}
                           placeholder="Adicionar segmento e pressionar Enter..."
-                          className="flex-1 min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 text-xs focus:outline-none"
+                          className="flex-1 min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -2600,22 +2621,22 @@ export function AutomationPanel({
                             });
                             setNewSegmentInput('');
                           }}
-                          className="min-h-[42px] px-4 bg-zinc-950 text-[#d9f500] font-mono text-xs font-bold uppercase cursor-pointer"
+                          className="pt-btn min-h-[44px] px-4 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
                         >
                           Adicionar
                         </button>
                       </div>
                     </div>
 
-                    <div className="space-y-2 pt-3 border-t border-zinc-200">
-                      <label className="font-mono text-[11px] font-bold uppercase text-zinc-700 block">
-                        Cidades / Regiões Alvo ({editSettings.target_cities.length})
+                    <div className="space-y-2.5 pt-3 border-t border-[#e1e8e3]">
+                      <label className="text-xs font-semibold text-[#111815] block">
+                        Cidades e regiões alvo ({editSettings.target_cities.length})
                       </label>
                       <div className="flex flex-wrap gap-1.5">
                         {editSettings.target_cities.map((cit) => (
                           <span
                             key={cit}
-                            className="px-2.5 py-1 bg-[#f5f5f3] border border-zinc-300 text-zinc-900 font-mono text-[11px] flex items-center gap-1.5"
+                            className="px-3 py-1 rounded-full bg-[#f1f8f3] border border-[#b8dec9] text-[#0a3d2a] text-xs font-medium flex items-center gap-1.5"
                           >
                             <span>{cit}</span>
                             <button
@@ -2627,7 +2648,7 @@ export function AutomationPanel({
                                 })
                               }
                               aria-label={`Remover cidade ${cit}`}
-                              className="text-zinc-400 hover:text-red-600 cursor-pointer"
+                              className="text-[#5e6e64] hover:text-[#cf4a48] cursor-pointer"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -2650,7 +2671,7 @@ export function AutomationPanel({
                             }
                           }}
                           placeholder="Adicionar cidade (ex: Campinas, SP)..."
-                          className="flex-1 min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 text-xs focus:outline-none"
+                          className="flex-1 min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -2662,7 +2683,7 @@ export function AutomationPanel({
                             });
                             setNewCityInput('');
                           }}
-                          className="min-h-[42px] px-4 bg-zinc-950 text-[#d9f500] font-mono text-xs font-bold uppercase cursor-pointer"
+                          className="pt-btn min-h-[44px] px-4 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
                         >
                           Adicionar
                         </button>
@@ -2688,22 +2709,22 @@ export function AutomationPanel({
                                 prev ? { ...prev, initial_message_template: preset.template } : null
                               );
                             }}
-                            className={`p-3 border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
+                            className={`pt-btn p-3.5 rounded-[14px] border text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
                               isCurrent
-                                ? 'bg-[#f5f5f3] border-zinc-950'
-                                : 'bg-white border-zinc-200 hover:border-zinc-900'
+                                ? 'bg-[#f1f8f3] border-[#0f6b43]'
+                                : 'bg-white border-[#e1e8e3] hover:border-[#0f6b43]/60'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 w-full">
-                              <span className="font-mono text-[10px] uppercase text-zinc-500">
+                              <span className="text-[11px] font-medium text-[#5e6e64]">
                                 {preset.category}
                               </span>
-                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9]">
                                 {preset.badge}
                               </span>
                             </div>
-                            <span className="font-bold text-xs text-zinc-950">{preset.title}</span>
-                            <span className="text-[11px] text-zinc-500 line-clamp-2">
+                            <span className="font-semibold text-xs text-[#111815]">{preset.title}</span>
+                            <span className="text-[11px] text-[#5e6e64] line-clamp-2 leading-snug">
                               {preset.description}
                             </span>
                           </button>
@@ -2711,12 +2732,12 @@ export function AutomationPanel({
                       })}
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-zinc-200">
+                    <div className="space-y-2.5 pt-2 border-t border-[#e1e8e3]">
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <label className="font-mono text-[11px] font-bold uppercase text-zinc-700">
-                          Texto do Disparo Outbound
+                        <label className="text-xs font-semibold text-[#111815]">
+                          Texto do disparo outbound
                         </label>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           {(['{empresa}', '{cidade}', '{segmento}'] as const).map((tag) => (
                             <button
                               key={tag}
@@ -2731,7 +2752,7 @@ export function AutomationPanel({
                                     : null
                                 )
                               }
-                              className="px-2 py-1 bg-[#f5f5f3] hover:bg-[#d9f500] border border-zinc-300 font-mono text-[10px] font-semibold cursor-pointer"
+                              className="pt-btn px-2.5 py-1 rounded-full bg-[#f6f9f7] hover:bg-[#e3f1e8] border border-[#cdd9d1] hover:border-[#0f6b43] font-mono text-[11px] font-semibold text-[#0a3d2a] cursor-pointer"
                             >
                               +{tag}
                             </button>
@@ -2748,14 +2769,14 @@ export function AutomationPanel({
                             initial_message_template: e.target.value,
                           })
                         }
-                        className="w-full bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white p-3 font-mono text-xs leading-relaxed focus:outline-none"
+                        className="w-full rounded-[12px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white p-3 text-[16px] sm:text-xs text-[#111815] leading-relaxed focus:outline-none"
                       />
 
-                      <div className="bg-[#0b141a] p-3 border border-zinc-900">
-                        <span className="font-mono text-[10px] text-zinc-400 uppercase flex items-center gap-1.5 mb-2">
-                          <Smartphone className="w-3 h-3 text-[#25D366]" /> Prévia WhatsApp (Clínica Sorriso · Sorocaba, SP)
+                      <div className="bg-[#0b141a] p-3.5 rounded-[14px] border border-[#0a3d2a]">
+                        <span className="text-[11px] font-medium text-[#8696a0] flex items-center gap-1.5 mb-2">
+                          <Smartphone className="w-3.5 h-3.5 text-[#7fe0b0]" /> Prévia WhatsApp (Clínica Sorriso · Sorocaba, SP)
                         </span>
-                        <div className="bg-[#005c4b] text-zinc-100 p-3 rounded-lg rounded-tr-none text-xs leading-relaxed">
+                        <div className="bg-[#005c4b] text-[#e9edef] p-3 rounded-[12px] rounded-tr-none text-xs leading-relaxed">
                           <p className="whitespace-pre-wrap">
                             {(editSettings.initial_message_template || '')
                               .replace(/\{empresa\}/g, 'Clínica Sorriso')
@@ -2772,9 +2793,9 @@ export function AutomationPanel({
                 {settingsTab === 'ai' && (
                   <div className="space-y-4">
                     <div className="space-y-1.5">
-                      <label className="font-mono text-[11px] font-bold uppercase text-zinc-700 flex items-center gap-1.5">
-                        <Bot className="w-3.5 h-3.5" />
-                        <span>Instruções da IA SDR (Prompt &amp; Regras de Qualificação)</span>
+                      <label className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                        <Bot className="w-4 h-4 text-[#0f6b43]" />
+                        <span>Instruções da IA SDR (prompt e regras de qualificação)</span>
                       </label>
                       <textarea
                         rows={7}
@@ -2783,14 +2804,14 @@ export function AutomationPanel({
                           setEditSettings({ ...editSettings, ai_prompt: e.target.value })
                         }
                         placeholder="Instruções para atendimento e qualificação da IA SDR..."
-                        className="w-full bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white p-3 font-mono text-xs leading-relaxed focus:outline-none"
+                        className="w-full rounded-[12px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white p-3 font-mono text-[16px] sm:text-xs text-[#111815] leading-relaxed focus:outline-none"
                       />
                     </div>
 
-                    <div className="space-y-1.5 pt-2 border-t border-zinc-200">
-                      <label className="font-mono text-[11px] font-bold uppercase text-zinc-700 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Chave de API de IA (Gemini / OpenAI — Opcional)</span>
+                    <div className="space-y-1.5 pt-2 border-t border-[#e1e8e3]">
+                      <label className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#0f6b43]" />
+                        <span>Chave de API de IA (Gemini / OpenAI — opcional)</span>
                       </label>
                       <input
                         type="password"
@@ -2799,9 +2820,9 @@ export function AutomationPanel({
                           setEditSettings({ ...editSettings, ai_api_key: e.target.value })
                         }
                         placeholder="Cole sua API Key (AIzaSy... ou sk-...)"
-                        className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono text-xs focus:outline-none"
+                        className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                       />
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-xs text-[#5e6e64]">
                         Se deixado em branco, o motor heurístico integrado realiza a qualificação em tempo real.
                       </p>
                     </div>
@@ -2810,11 +2831,11 @@ export function AutomationPanel({
               </div>
 
               {/* Rodapé Modal Configurações */}
-              <div className="px-5 py-3.5 border-t border-zinc-200 bg-[#fafaf9] flex justify-end gap-2">
+              <div className="px-5 py-3.5 border-t border-[#e1e8e3] bg-[#f6f9f7] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsSettingsOpen(false)}
-                  className="btn-swiss min-h-[42px] px-4 py-2 bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 font-mono text-xs font-semibold uppercase cursor-pointer"
+                  className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-white hover:bg-[#eef3f0] border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -2822,10 +2843,10 @@ export function AutomationPanel({
                   type="button"
                   onClick={handleSaveSettings}
                   disabled={isSavingSettings}
-                  className="btn-swiss min-h-[42px] px-5 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono font-bold text-xs uppercase flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="pt-btn min-h-[44px] px-5 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  <span>{isSavingSettings ? 'Salvando...' : 'Salvar Alterações'}</span>
+                  <span>{isSavingSettings ? 'Salvando...' : 'Salvar alterações'}</span>
                 </button>
               </div>
             </motion.div>
@@ -2840,7 +2861,7 @@ export function AutomationPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="manual-lead-title"
-            className="fixed inset-0 z-50 bg-zinc-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-50 bg-[#0a2319]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setIsManualLeadModalOpen(false)}
           >
             <motion.div
@@ -2848,26 +2869,26 @@ export function AutomationPanel({
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.98, opacity: 0, y: 10 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 w-full max-w-md flex flex-col shadow-2xl pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-md flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between bg-[#fafaf9]">
-                <h3 id="manual-lead-title" className="text-sm font-extrabold uppercase tracking-wider text-zinc-950 flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> Cadastrar Lead na Automação
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between bg-[#f6f9f7]">
+                <h3 id="manual-lead-title" className="text-base font-semibold text-[#111815] flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#0f6b43]" /> Cadastrar contato
                 </h3>
                 <button
                   type="button"
                   onClick={() => setIsManualLeadModalOpen(false)}
                   aria-label="Fechar modal"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 border border-zinc-200 bg-white cursor-pointer"
+                  className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <form onSubmit={(e) => handleAddManualLead(e, false)} className="p-5 space-y-3.5 text-xs">
-                <div className="space-y-1">
-                  <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                    Nome da Empresa *
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#2b3a31] block">
+                    Nome da empresa *
                   </label>
                   <input
                     type="text"
@@ -2877,12 +2898,12 @@ export function AutomationPanel({
                       setManualLeadForm({ ...manualLeadForm, company_name: e.target.value })
                     }
                     placeholder="Ex: Laticínio Bela Vista"
-                    className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 focus:outline-none"
+                    className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#2b3a31] block">
                     Telefone / WhatsApp *
                   </label>
                   <input
@@ -2891,13 +2912,13 @@ export function AutomationPanel({
                     value={manualLeadForm.phone}
                     onChange={(e) => setManualLeadForm({ ...manualLeadForm, phone: e.target.value })}
                     placeholder="Ex: (15) 99876-5432"
-                    className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono focus:outline-none"
+                    className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[#2b3a31] block">
                       Cidade / UF
                     </label>
                     <input
@@ -2905,11 +2926,11 @@ export function AutomationPanel({
                       value={manualLeadForm.city}
                       onChange={(e) => setManualLeadForm({ ...manualLeadForm, city: e.target.value })}
                       placeholder="Sorocaba, SP"
-                      className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 focus:outline-none"
+                      className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[#2b3a31] block">
                       Segmento
                     </label>
                     <input
@@ -2919,34 +2940,34 @@ export function AutomationPanel({
                         setManualLeadForm({ ...manualLeadForm, segment: e.target.value })
                       }
                       placeholder="Laticínios"
-                      className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 focus:outline-none"
+                      className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-zinc-200 flex flex-wrap justify-end gap-2">
+                <div className="pt-3 border-t border-[#e1e8e3] flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsManualLeadModalOpen(false)}
-                    className="btn-swiss min-h-[42px] px-3.5 py-2 bg-white border border-zinc-300 text-zinc-700 font-mono text-xs font-semibold uppercase cursor-pointer"
+                    className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-white border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmittingManualLead}
-                    className="btn-swiss min-h-[42px] px-4 py-2 bg-white hover:bg-zinc-100 border border-zinc-950 text-zinc-950 font-mono text-xs font-bold uppercase cursor-pointer"
+                    className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#f1f8f3] hover:bg-[#e3f1e8] border border-[#b8dec9] text-[#0a3d2a] text-xs font-semibold cursor-pointer"
                   >
-                    Salvar Fila
+                    Salvar na fila
                   </button>
                   <button
                     type="button"
                     onClick={(e) => handleAddManualLead(e, true)}
                     disabled={isSubmittingManualLead}
-                    className="btn-swiss min-h-[42px] px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase flex items-center gap-1.5 cursor-pointer"
+                    className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    <span>{isSubmittingManualLead ? 'Enviando...' : 'Salvar & Disparar'}</span>
+                    <span>{isSubmittingManualLead ? 'Enviando...' : 'Salvar e disparar'}</span>
                   </button>
                 </div>
               </form>
@@ -2962,7 +2983,7 @@ export function AutomationPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="record-reply-title"
-            className="fixed inset-0 z-50 bg-zinc-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-50 bg-[#0a2319]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setIsRecordReplyModalOpen(false)}
           >
             <motion.div
@@ -2970,30 +2991,30 @@ export function AutomationPanel({
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.98, opacity: 0, y: 10 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 w-full max-w-lg flex flex-col shadow-2xl pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-lg flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between bg-[#fafaf9]">
-                <h3 id="record-reply-title" className="text-sm font-extrabold uppercase tracking-wider text-zinc-950 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Registrar Resposta do Lead</span>
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between bg-[#f6f9f7]">
+                <h3 id="record-reply-title" className="text-base font-semibold text-[#111815] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0f6b43]" />
+                  <span>Registrar resposta do contato</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setIsRecordReplyModalOpen(false)}
                   aria-label="Fechar modal de resposta"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 border border-zinc-200 bg-white cursor-pointer"
+                  className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <form onSubmit={handleRecordReplySubmit} className="p-5 space-y-4 text-xs">
-                <p className="text-zinc-600 leading-relaxed">
+                <p className="text-[#5e6e64] leading-relaxed">
                   Registre manualmente ou simule uma mensagem recebida no WhatsApp para testar a qualificação e réplica automática da IA SDR.
                 </p>
 
-                <div className="space-y-1">
-                  <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#2b3a31] block">
                     Telefone / WhatsApp *
                   </label>
                   <input
@@ -3004,13 +3025,13 @@ export function AutomationPanel({
                       setRecordReplyForm({ ...recordReplyForm, phone: e.target.value })
                     }
                     placeholder="Ex: 5516991440456"
-                    className="w-full min-h-[42px] bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white px-3 py-2 font-mono focus:outline-none"
+                    className="w-full min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 font-mono text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-mono text-[11px] font-semibold uppercase text-zinc-600 block">
-                    Mensagem Recebida *
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#2b3a31] block">
+                    Mensagem recebida *
                   </label>
                   <textarea
                     rows={4}
@@ -3020,25 +3041,25 @@ export function AutomationPanel({
                       setRecordReplyForm({ ...recordReplyForm, message: e.target.value })
                     }
                     placeholder="Ex: Olá, tenho interesse sim! Como funciona e qual o valor?"
-                    className="w-full bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white p-3 focus:outline-none resize-none"
+                    className="w-full rounded-[12px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white p-3 text-[16px] sm:text-xs text-[#111815] focus:outline-none resize-none"
                   />
                 </div>
 
-                <div className="pt-2 border-t border-zinc-200 flex justify-end gap-2">
+                <div className="pt-2 border-t border-[#e1e8e3] flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsRecordReplyModalOpen(false)}
-                    className="btn-swiss min-h-[42px] px-4 py-2 bg-white border border-zinc-300 text-zinc-700 font-mono text-xs font-semibold uppercase cursor-pointer"
+                    className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-white border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmittingReply}
-                    className="btn-swiss min-h-[42px] px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-xs uppercase flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="pt-btn min-h-[44px] px-5 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>{isSubmittingReply ? 'Processando...' : 'Confirmar & Notificar IA'}</span>
+                    <span>{isSubmittingReply ? 'Processando...' : 'Confirmar e notificar IA'}</span>
                   </button>
                 </div>
               </form>

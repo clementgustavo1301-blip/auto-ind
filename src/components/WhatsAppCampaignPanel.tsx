@@ -43,11 +43,16 @@ import { PromoVideoStudio } from '@/components/PromoVideoStudio';
 import { interpolateVariables } from '@/lib/templateInterpolation';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CopyButton } from '@/components/ui/CopyButton';
+import {
+  getCampaignStatusVisual,
+  nomeProprio,
+  pluralizar,
+} from '@/lib/formatters';
 
 function OdometerCounter({ value }: { value: number }) {
   const digits = String(value).split('');
   return (
-    <span className="inline-flex items-center font-mono font-bold text-zinc-950 bg-[#f5f5f3] px-1.5 py-0.5 border border-zinc-300 overflow-hidden leading-none tabular-nums">
+    <span className="inline-flex items-center font-mono font-semibold text-[#111815] bg-[#f6f9f7] px-2 py-0.5 rounded-[8px] border border-[#e1e8e3] overflow-hidden leading-none tabular-nums">
       {digits.map((digit, index) => (
         <span
           key={index}
@@ -1289,10 +1294,7 @@ export function WhatsAppCampaignPanel({
     }
   };
 
-  const quotaRatio = Math.min(
-    100,
-    Math.round((serviceStatus.sent_today / Math.max(1, serviceStatus.daily_limit)) * 100)
-  );
+  const dailyMax = Math.max(1, serviceStatus.daily_limit);
 
   return (
     <div className="w-full flex flex-col gap-5">
@@ -1303,7 +1305,7 @@ export function WhatsAppCampaignPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="qr-modal-title"
-            className="fixed inset-0 bg-zinc-950/65 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 bg-[#0a2319]/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setShowQRModal(false)}
           >
             <motion.div
@@ -1312,23 +1314,23 @@ export function WhatsAppCampaignPanel({
               exit={{ opacity: 0, y: 10, scale: 0.98 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] flex flex-col pb-safe"
             >
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between gap-3">
                 <div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-500 flex items-center gap-1.5">
-                    <span className="w-2 h-2 bg-emerald-500 inline-block" />
-                    Pareamento Seguro Whatsmeow
+                  <span className="text-[11px] font-medium text-[#5e6e64] flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#34b27b] inline-block" />
+                    Pareamento seguro WhatsApp
                   </span>
-                  <h3 id="qr-modal-title" className="text-lg font-extrabold tracking-tight text-zinc-950 mt-0.5">
-                    Conexão WhatsApp
+                  <h3 id="qr-modal-title" className="text-lg font-semibold tracking-tight text-[#111815] mt-0.5">
+                    Conexão do aparelho
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowQRModal(false)}
                   aria-label="Fechar modal QR Code"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200 cursor-pointer"
+                  className="pt-btn min-h-[40px] min-w-[40px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] hover:bg-[#eef3f0] border border-[#e1e8e3] cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1337,22 +1339,26 @@ export function WhatsAppCampaignPanel({
               <div className="p-5 flex flex-col gap-5">
                 {serviceStatus.connected && serviceStatus.logged_in ? (
                   <div className="flex flex-col items-center gap-4 py-4 text-center">
-                    <div className="w-12 h-12 bg-emerald-50 text-emerald-700 border border-emerald-300 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-[14px] bg-[#e3f1e8] text-[#0f6b43] border border-[#b8dec9] flex items-center justify-center">
                       <CheckCircle2 size={26} />
                     </div>
                     <div>
-                      <h4 className="text-base font-bold text-zinc-950">WhatsApp Conectado</h4>
-                      <p className="text-xs font-mono text-zinc-600 mt-1 max-w-sm">
-                        {serviceStatus.push_name && <strong>{serviceStatus.push_name} </strong>}
-                        {serviceStatus.phone && <span>(+{serviceStatus.phone}) </span>}
-                        pronto para disparos com proteção anti-ban.
+                      <h4 className="text-base font-semibold text-[#111815]">WhatsApp conectado</h4>
+                      <p className="text-xs text-[#5e6e64] mt-1 max-w-sm leading-relaxed">
+                        {serviceStatus.push_name && (
+                          <strong className="text-[#111815]">{serviceStatus.push_name} </strong>
+                        )}
+                        {serviceStatus.phone && (
+                          <span className="font-mono tabular-nums">(+{serviceStatus.phone}) </span>
+                        )}
+                        pronto para disparos com cadência humanizada e proteção anti-ban.
                       </p>
                     </div>
                     <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => setShowQRModal(false)}
-                        className="btn-swiss min-h-[44px] px-5 py-2 bg-zinc-950 text-[#d9f500] font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                        className="pt-btn min-h-[44px] px-5 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-sm cursor-pointer"
                       >
                         Concluir
                       </button>
@@ -1360,7 +1366,7 @@ export function WhatsAppCampaignPanel({
                         type="button"
                         onClick={handleDisconnect}
                         disabled={isDisconnecting}
-                        className="btn-swiss min-h-[44px] px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-300 font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                        className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#fdeeee] hover:bg-[#f9dede] text-[#8a1f1d] border border-[#f3c9c6] font-semibold text-sm cursor-pointer"
                       >
                         {isDisconnecting ? 'Desconectando...' : 'Desconectar'}
                       </button>
@@ -1368,52 +1374,54 @@ export function WhatsAppCampaignPanel({
                   </div>
                 ) : qrCodeData?.qr_base64 ? (
                   <div className="flex flex-col items-center gap-4 text-center">
-                    <p className="text-xs text-zinc-600">
+                    <p className="text-sm text-[#5e6e64]">
                       Escaneie o código abaixo com o WhatsApp do seu aparelho:
                     </p>
-                    <div className="p-3 bg-white border border-zinc-900">
+                    <div className="p-3 bg-white border border-[#cdd9d1] rounded-[16px] shadow-[0_8px_20px_-14px_rgba(16,40,28,0.18)]">
                       <img
                         src={`data:image/png;base64,${qrCodeData.qr_base64}`}
                         alt="WhatsApp QR Code"
-                        className="w-52 h-52 sm:w-60 sm:h-60 object-contain"
+                        className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-[8px]"
                       />
                     </div>
-                    <div className="w-full bg-[#f5f5f3] border border-zinc-200 p-3.5 text-left font-mono text-xs text-zinc-700 space-y-1">
-                      <span className="font-bold uppercase text-zinc-950 block mb-1">Passos:</span>
+                    <div className="w-full bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-3.5 text-left text-xs text-[#2b3a31] space-y-1.5">
+                      <span className="font-semibold text-[#111815] block mb-1">Como parear:</span>
                       <div>1. Abra o WhatsApp no celular</div>
                       <div>2. Acesse Aparelhos conectados → Conectar aparelho</div>
                       <div>3. Aponte a câmera para o QR Code acima</div>
                     </div>
-                    <div className="flex items-center justify-between w-full text-[11px] font-mono text-zinc-500">
+                    <div className="flex items-center justify-between w-full text-xs text-[#5e6e64]">
                       <span className="flex items-center gap-1.5">
-                        <RefreshCw size={12} className={isLoadingQR ? 'animate-spin' : ''} />
+                        <RefreshCw size={12} className={isLoadingQR ? 'animate-spin text-[#0f6b43]' : ''} />
                         Atualização automática ativa
                       </span>
                       <button
                         type="button"
                         onClick={fetchQR}
-                        className="font-semibold underline text-zinc-800 hover:text-zinc-950 cursor-pointer"
+                        className="font-semibold text-[#0f6b43] hover:text-[#0a3d2a] underline cursor-pointer"
                       >
                         Recarregar
                       </button>
                     </div>
                   </div>
                 ) : qrError ? (
-                  <div className="flex flex-col items-center gap-4 py-3 text-center">
-                    <AlertCircle size={30} className="text-red-600" />
+                  <div className="flex flex-col items-center gap-4 py-2 text-center">
+                    <div className="w-12 h-12 rounded-[14px] bg-[#fdeeee] border border-[#f3c9c6] text-[#cf4a48] flex items-center justify-center">
+                      <AlertCircle size={24} />
+                    </div>
                     <div>
-                      <span className="font-bold text-sm text-red-700 uppercase">
-                        Microserviço WhatsApp Offline
+                      <span className="font-semibold text-sm text-[#8a1f1d]">
+                        Microserviço WhatsApp indisponível
                       </span>
-                      <p className="text-xs font-mono text-zinc-600 mt-1 max-w-sm">{qrError}</p>
+                      <p className="text-xs text-[#5e6e64] mt-1 max-w-sm leading-relaxed">{qrError}</p>
                     </div>
 
-                    <div className="w-full bg-amber-50 border border-amber-300 p-3.5 text-left font-mono text-xs flex flex-col gap-2">
-                      <span className="font-bold uppercase text-amber-950">
+                    <div className="w-full bg-[#fdf6e7] border border-[#f2d9a2] rounded-[14px] p-3.5 text-left text-xs flex flex-col gap-2.5">
+                      <span className="font-semibold text-[#7a4b06]">
                         Rodando no celular via Termux?
                       </span>
-                      <p className="text-[11px] text-amber-900 leading-relaxed">
-                        Execute <code className="bg-amber-100 px-1 py-0.5 font-bold">pm2 logs whatsapp-tunnel</code> no Termux e cole a URL do túnel abaixo:
+                      <p className="text-xs text-[#7a4b06]/90 leading-relaxed">
+                        Execute <code className="bg-white/70 px-1.5 py-0.5 rounded font-mono font-semibold text-[#111815]">pm2 logs whatsapp-tunnel</code> no Termux e cole a URL do túnel abaixo:
                       </p>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -1421,26 +1429,26 @@ export function WhatsAppCampaignPanel({
                           placeholder="https://exemplo.trycloudflare.com"
                           value={inputEndpointUrl}
                           onChange={(e) => setInputEndpointUrl(e.target.value)}
-                          className="flex-1 min-h-[42px] px-3 py-2 border border-zinc-300 focus:border-zinc-950 text-xs font-mono bg-white focus:outline-none"
+                          className="flex-1 min-h-[44px] px-3 py-2 rounded-[10px] border border-[#cdd9d1] focus:border-[#0f6b43] text-[16px] sm:text-xs font-mono bg-white text-[#111815] focus:outline-none"
                         />
                         <button
                           type="button"
                           disabled={isUpdatingEndpoint}
                           onClick={() => handleSaveEndpoint()}
-                          className="btn-swiss min-h-[42px] px-4 py-2 bg-zinc-950 text-[#d9f500] font-bold uppercase text-xs cursor-pointer shrink-0"
+                          className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs cursor-pointer shrink-0"
                         >
                           {isUpdatingEndpoint ? 'Conectando...' : 'Conectar'}
                         </button>
                       </div>
                       {endpointFeedback && (
-                        <span className="text-[11px] font-semibold text-zinc-800">{endpointFeedback}</span>
+                        <span className="text-xs font-medium text-[#2b3a31]">{endpointFeedback}</span>
                       )}
                     </div>
 
-                    <div className="w-full bg-[#f5f5f3] border border-zinc-200 p-3 text-left font-mono text-[11px] text-zinc-700 flex items-center justify-between gap-2">
+                    <div className="w-full bg-[#f6f9f7] border border-[#e1e8e3] rounded-[12px] p-3 text-left font-mono text-[11px] text-[#2b3a31] flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="font-bold text-zinc-950 block">No computador:</span>
-                        <code className="break-all">cd whatsapp-service &amp;&amp; .\start.bat</code>
+                        <span className="font-sans font-semibold text-[#111815] block mb-0.5">No computador:</span>
+                        <code className="break-all text-[#5e6e64]">cd whatsapp-service &amp;&amp; .\start.bat</code>
                       </div>
                       <CopyButton value="cd whatsapp-service && .\start.bat" toastMessage="Comando copiado" compact />
                     </div>
@@ -1448,27 +1456,27 @@ export function WhatsAppCampaignPanel({
                     <button
                       type="button"
                       onClick={fetchQR}
-                      className="btn-swiss w-full sm:w-auto min-h-[44px] px-5 py-2 bg-zinc-950 text-white hover:bg-zinc-800 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                      className="pt-btn w-full sm:w-auto min-h-[44px] px-5 py-2 rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-white text-sm font-semibold cursor-pointer"
                     >
-                      Tentar Novamente
+                      Tentar novamente
                     </button>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center gap-3 py-8 text-center font-mono">
-                    <RefreshCw size={28} className="animate-spin text-zinc-700" />
-                    <span className="font-bold text-xs text-zinc-900 uppercase">
+                  <div className="flex flex-col items-center gap-3 py-8 text-center">
+                    <RefreshCw size={26} className="animate-spin text-[#0f6b43]" />
+                    <span className="font-semibold text-sm text-[#111815]">
                       {qrCodeData?.stale_session
-                        ? 'Sessão Anterior Desconectada'
-                        : 'Gerando QR Code de Pareamento...'}
+                        ? 'Sessão anterior desconectada'
+                        : 'Gerando QR Code de pareamento...'}
                     </span>
-                    <p className="text-xs text-zinc-500 max-w-sm font-sans">
+                    <p className="text-xs text-[#5e6e64] max-w-sm leading-relaxed">
                       {qrCodeData?.stale_session
                         ? 'Se o novo QR não aparecer em instantes, reinicie apenas o motor no Termux (mantém o mesmo túnel):'
-                        : 'Aguardando resposta do canal de autenticação Whatsmeow.'}
+                        : 'Aguardando resposta do canal de autenticação do WhatsApp.'}
                     </p>
                     {qrCodeData?.stale_session && (
-                      <div className="w-full bg-amber-50 border border-amber-300 p-3 text-left text-xs flex items-center justify-between gap-2">
-                        <code className="font-bold text-zinc-950">pm2 restart whatsapp-engine</code>
+                      <div className="w-full bg-[#fdf6e7] border border-[#f2d9a2] rounded-[12px] p-3 text-left text-xs flex items-center justify-between gap-2">
+                        <code className="font-mono font-semibold text-[#7a4b06]">pm2 restart whatsapp-engine</code>
                         <CopyButton value="pm2 restart whatsapp-engine" toastMessage="Comando copiado" compact />
                       </div>
                     )}
@@ -1488,7 +1496,7 @@ export function WhatsAppCampaignPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="error-modal-title"
-            className="fixed inset-0 bg-zinc-950/65 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 bg-[#0a2319]/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setSelectedErrorLead(null)}
           >
             <motion.div
@@ -1497,16 +1505,16 @@ export function WhatsAppCampaignPanel({
               exit={{ opacity: 0, y: 10, scale: 0.98 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border-t-2 sm:border border-zinc-900 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] flex flex-col pb-safe"
             >
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between gap-3">
                 <div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-red-600 font-bold">
-                    Diagnóstico de Entrega
+                  <span className="text-[11px] font-semibold text-[#cf4a48]">
+                    ✕ Diagnóstico de entrega
                   </span>
-                  <h3 id="error-modal-title" className="text-lg font-extrabold text-zinc-950 flex items-center gap-2 mt-0.5">
-                    <AlertCircle size={18} className="text-red-600 shrink-0" />
-                    <span>Detalhes da Falha</span>
+                  <h3 id="error-modal-title" className="text-lg font-semibold text-[#111815] flex items-center gap-2 mt-0.5">
+                    <AlertCircle size={18} className="text-[#cf4a48] shrink-0" />
+                    <span>Detalhes da falha</span>
                   </h3>
                 </div>
                 <button
@@ -1514,41 +1522,41 @@ export function WhatsAppCampaignPanel({
                   type="button"
                   onClick={() => setSelectedErrorLead(null)}
                   aria-label="Fechar diagnóstico"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200 cursor-pointer"
+                  className="pt-btn min-h-[40px] min-w-[40px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] hover:bg-[#eef3f0] border border-[#e1e8e3] cursor-pointer"
                 >
                   <X size={18} />
                 </button>
               </div>
 
               <div className="p-5 flex flex-col gap-4">
-                <div className="bg-[#f5f5f3] border border-zinc-200 p-3.5 font-mono text-xs space-y-1.5">
+                <dl className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-3.5 text-xs space-y-2">
                   <div className="flex justify-between gap-2">
-                    <span className="text-zinc-500">Contato</span>
-                    <span className="font-bold text-zinc-950 text-right truncate">
-                      {selectedErrorLead.lead.name}
-                    </span>
+                    <dt className="text-[#5e6e64]">Contato</dt>
+                    <dd className="font-semibold text-[#111815] text-right truncate">
+                      {nomeProprio(selectedErrorLead.lead.name)}
+                    </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-zinc-500">Telefone</span>
-                    <span className="font-bold text-zinc-950 tabular-nums">
+                    <dt className="text-[#5e6e64]">Telefone</dt>
+                    <dd className="font-mono font-semibold text-[#111815] tabular-nums">
                       {formatPhoneDisplay(selectedErrorLead.phone)}
-                    </span>
+                    </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-zinc-500">Cidade</span>
-                    <span className="text-zinc-800">{selectedErrorLead.lead.city}</span>
+                    <dt className="text-[#5e6e64]">Cidade</dt>
+                    <dd className="text-[#2b3a31]">{nomeProprio(selectedErrorLead.lead.city)}</dd>
                   </div>
-                </div>
+                </dl>
 
-                <div className="bg-red-50 border border-red-300 border-l-4 border-l-red-600 p-3.5 text-xs space-y-2">
-                  <span className="font-mono text-[10px] uppercase font-bold text-red-700 block">
+                <div className="bg-[#fdeeee] border border-[#f3c9c6] border-l-4 border-l-[#cf4a48] rounded-[12px] p-3.5 text-xs space-y-2">
+                  <span className="text-[11px] font-semibold text-[#8a1f1d] block">
                     Resposta do WhatsApp
                   </span>
-                  <p className="font-mono font-bold text-red-950 break-words">
+                  <p className="font-mono font-semibold text-[#8a1f1d] break-words">
                     {selectedErrorLead.error ||
                       'Número não registrado no WhatsApp ou formato inválido'}
                   </p>
-                  <p className="text-red-900/90 leading-relaxed pt-2 border-t border-red-200">
+                  <p className="text-[#8a1f1d]/90 leading-relaxed pt-2 border-t border-[#f3c9c6]">
                     {/lid|não possui|not registered|não está registrado/i.test(
                       selectedErrorLead.error || ''
                     )
@@ -1559,9 +1567,9 @@ export function WhatsAppCampaignPanel({
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-zinc-200 flex flex-col gap-3">
-                  <label className="font-mono text-[11px] uppercase font-semibold text-zinc-700">
-                    Corrigir Número (DDD ou +DDI)
+                <div className="pt-2 border-t border-[#e1e8e3] flex flex-col gap-3">
+                  <label className="text-xs font-medium text-[#2b3a31]">
+                    Corrigir número (DDD ou +DDI)
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
@@ -1569,14 +1577,14 @@ export function WhatsAppCampaignPanel({
                       value={editingPhone}
                       onChange={(e) => setEditingPhone(e.target.value)}
                       placeholder="Ex: 11999998888 ou +351912345678"
-                      className="flex-1 min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white font-mono text-xs font-semibold focus:outline-none"
+                      className="flex-1 min-h-[44px] px-3 py-2 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white font-mono text-[16px] sm:text-xs font-semibold text-[#111815] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleRetryLead(selectedErrorLead, editingPhone)}
-                      className="btn-swiss min-h-[44px] px-4 py-2 bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 border border-zinc-950 font-bold text-xs uppercase tracking-wider cursor-pointer shrink-0"
+                      className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs cursor-pointer shrink-0"
                     >
-                      Reenviar Corrigido
+                      Reenviar corrigido
                     </button>
                   </div>
 
@@ -1584,16 +1592,16 @@ export function WhatsAppCampaignPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedErrorLead(null)}
-                      className="btn-swiss min-h-[44px] px-4 py-2 bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                      className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-white hover:bg-[#eef3f0] border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                     >
                       Fechar
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRetryLead(selectedErrorLead)}
-                      className="btn-swiss min-h-[44px] px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                      className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
                     >
-                      Tentar Novamente
+                      Tentar novamente
                     </button>
                   </div>
                 </div>
@@ -1605,10 +1613,13 @@ export function WhatsAppCampaignPanel({
 
       {/* BANNER DE DIGITAÇÃO AO VIVO */}
       {(serviceStatus.is_typing || leadItems.some((it) => it.status === 'typing')) && (
-        <div className="bg-emerald-50 border border-emerald-400 border-l-4 border-l-emerald-600 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div
+          role="status"
+          className="bg-[#e3f1e8] border border-[#b8dec9] border-l-4 border-l-[#0f6b43] rounded-[14px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 bg-emerald-600 animate-ping shrink-0" />
-            <span className="font-mono text-xs font-bold uppercase tracking-wide text-emerald-950">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#1e9e63] animate-ping shrink-0" />
+            <span className="text-xs font-semibold text-[#0a3d2a]">
               Digitando mensagem agora
               {serviceStatus.typing_phone
                 ? ` para ${formatPhoneDisplay(serviceStatus.typing_phone)}`
@@ -1616,37 +1627,42 @@ export function WhatsAppCampaignPanel({
               ...
             </span>
           </div>
-          <span className="font-mono text-[11px] font-semibold bg-emerald-600 text-white px-2 py-0.5 self-start sm:self-auto">
-            Simulação Humana Ativa
+          <span className="text-[11px] font-semibold bg-[#0f6b43] text-white px-2.5 py-0.5 rounded-full self-start sm:self-auto">
+            Simulação humana ativa
           </span>
         </div>
       )}
 
-      {/* CABEÇALHO OPERACIONAL COMPACTO DA ABA CAMPANHA WPP */}
-      <div className="bg-white border border-zinc-200">
+      {/* CABEÇALHO OPERACIONAL DA ABA CAMPANHA WPP */}
+      <div className="pt-card overflow-hidden">
         <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-zinc-500">
-              <span className="w-2 h-2 bg-emerald-500 inline-block" />
-              <span>03 // Campanha WhatsApp & Anti-Ban</span>
+            <div className="flex items-center gap-2 text-xs font-medium text-[#5e6e64]">
+              <span className="w-2 h-2 rounded-full bg-[#34b27b] inline-block" />
+              <span>Campanha WhatsApp &amp; proteção anti-ban</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.025em] text-zinc-950 mt-1">
-              Disparador Sequencial & Preview
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#111815] mt-1">
+              Disparador sequencial e preview
             </h1>
           </div>
 
           {/* Módulos de Telemetria & Ações Rápidas */}
-          <div className="flex flex-wrap items-stretch gap-2">
+          <div className="flex flex-wrap items-stretch gap-2.5">
             {/* Status Conexão */}
-            <div className="bg-[#f5f5f3] border border-zinc-200 px-3 py-2 flex items-center gap-3 min-w-[180px]">
+            <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] px-3.5 py-2 flex items-center gap-3 min-w-[196px]">
               <div className="min-w-0 flex-1">
-                <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                <span className="block text-[11px] font-medium text-[#5e6e64]">
                   Sessão WhatsApp
                 </span>
                 {serviceStatus.connected && serviceStatus.logged_in ? (
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="w-2 h-2 bg-emerald-500 shrink-0" />
-                    <span className="text-xs font-bold text-emerald-800 truncate">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#34b27b] text-white text-[10px] font-bold shrink-0"
+                    >
+                      ✓
+                    </span>
+                    <span className="text-xs font-semibold text-[#0a3d2a] truncate">
                       {serviceStatus.push_name || 'Conectado'}
                     </span>
                   </div>
@@ -1654,7 +1670,7 @@ export function WhatsAppCampaignPanel({
                   <button
                     type="button"
                     onClick={() => setShowQRModal(true)}
-                    className="mt-0.5 text-xs font-bold text-amber-700 hover:text-zinc-950 underline flex items-center gap-1 cursor-pointer"
+                    className="mt-0.5 text-xs font-semibold text-[#7a4b06] hover:text-[#111815] underline flex items-center gap-1 cursor-pointer"
                   >
                     <QrCode size={13} />
                     <span>Conectar QR Code</span>
@@ -1666,9 +1682,9 @@ export function WhatsAppCampaignPanel({
                   <button
                     type="button"
                     onClick={() => setShowQRModal(true)}
-                    className="px-2 py-1 bg-white border border-zinc-200 hover:border-zinc-900 font-mono text-[10px] font-semibold text-zinc-700 cursor-pointer"
+                    className="pt-btn min-h-[32px] px-2.5 py-1 rounded-[8px] bg-white border border-[#cdd9d1] hover:border-[#0f6b43] text-[11px] font-semibold text-[#2b3a31] cursor-pointer"
                   >
-                    Info
+                    Detalhes
                   </button>
                   <button
                     type="button"
@@ -1676,7 +1692,7 @@ export function WhatsAppCampaignPanel({
                     disabled={isDisconnecting}
                     title="Desconectar sessão"
                     aria-label="Desconectar sessão"
-                    className="p-1.5 bg-white border border-zinc-200 hover:border-red-500 text-zinc-500 hover:text-red-600 cursor-pointer"
+                    className="pt-btn min-h-[32px] min-w-[32px] p-1.5 rounded-[8px] bg-white border border-[#cdd9d1] hover:border-[#cf4a48] text-[#5e6e64] hover:text-[#cf4a48] flex items-center justify-center cursor-pointer"
                   >
                     <LogOut size={13} />
                   </button>
@@ -1684,58 +1700,62 @@ export function WhatsAppCampaignPanel({
               )}
             </div>
 
-            {/* Cota Hoje */}
-            <div className="bg-[#f5f5f3] border border-zinc-200 px-3 py-2 flex flex-col justify-between min-w-[136px]">
+            {/* Cota Hoje com <progress> nativo */}
+            <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] px-3.5 py-2 flex flex-col justify-between min-w-[148px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                  Hoje
+                <span className="text-[11px] font-medium text-[#5e6e64]">
+                  Envios hoje
                 </span>
-                <span className="font-mono text-xs font-bold text-zinc-950 tabular-nums">
+                <span
+                  className={`font-mono text-xs font-semibold tabular-nums ${
+                    serviceStatus.limit_reached ? 'text-[#cf4a48]' : 'text-[#111815]'
+                  }`}
+                >
                   {serviceStatus.sent_today}/{serviceStatus.daily_limit}
                 </span>
               </div>
-              <div className="w-full h-1.5 bg-zinc-200 mt-1.5 overflow-hidden">
-                <div
-                  className={`h-full transition-all ${
-                    serviceStatus.limit_reached ? 'bg-red-600' : 'bg-emerald-600'
-                  }`}
-                  style={{ width: `${quotaRatio}%` }}
-                />
-              </div>
+              <progress
+                className="pt-progress w-full mt-2"
+                value={Math.min(serviceStatus.sent_today, dailyMax)}
+                max={dailyMax}
+                aria-label="Cota diária de envios do WhatsApp"
+              />
             </div>
 
             {/* Controles Secundários */}
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
+                aria-pressed={showQuickTest}
                 onClick={() => {
                   soundEngine.playMechanicalClick('secondary');
                   setShowQuickTest((prev) => !prev);
                 }}
-                className={`btn-swiss min-h-[42px] px-3 py-2 border font-mono text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5 cursor-pointer ${
+                className={`pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   showQuickTest
-                    ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                    : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950 hover:text-zinc-950'
+                    ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                    : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43] hover:text-[#0a3d2a]'
                 }`}
               >
                 <FlaskConical size={14} />
-                <span>Teste Rápido</span>
+                <span>Teste rápido</span>
               </button>
 
               <button
                 type="button"
+                aria-pressed={showConfigPanel}
                 onClick={() => {
                   soundEngine.playMechanicalClick('secondary');
                   setShowConfigPanel((prev) => !prev);
                 }}
-                className={`btn-swiss min-h-[42px] px-3 py-2 border font-mono text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5 cursor-pointer ${
+                className={`pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   showConfigPanel
-                    ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                    : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950 hover:text-zinc-950'
+                    ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                    : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43] hover:text-[#0a3d2a]'
                 }`}
               >
                 <Sliders size={14} />
-                <span>Anti-Ban</span>
+                <span>Anti-ban</span>
               </button>
 
               <button
@@ -1745,11 +1765,11 @@ export function WhatsAppCampaignPanel({
                   setIsSoundMuted(next);
                 }}
                 aria-label={isSoundMuted ? 'Ativar som' : 'Silenciar som'}
-                title={isSoundMuted ? 'Ativar Sound Design' : 'Silenciar Sound Design'}
-                className={`btn-swiss min-h-[42px] min-w-[42px] p-2 border flex items-center justify-center cursor-pointer ${
+                title={isSoundMuted ? 'Ativar feedback sonoro' : 'Silenciar feedback sonoro'}
+                className={`pt-btn min-h-[44px] min-w-[44px] p-2 rounded-[10px] border flex items-center justify-center cursor-pointer ${
                   isSoundMuted
-                    ? 'bg-white text-zinc-400 border-zinc-300 hover:text-zinc-900'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:border-emerald-600'
+                    ? 'bg-white text-[#5e6e64] border-[#cdd9d1] hover:text-[#111815]'
+                    : 'bg-[#e3f1e8] text-[#0f6b43] border-[#b8dec9] hover:border-[#0f6b43]'
                 }`}
               >
                 {isSoundMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -1765,21 +1785,25 @@ export function WhatsAppCampaignPanel({
                 disabled={isCheckingStatus}
                 aria-label="Atualizar status do WhatsApp"
                 title="Atualizar status"
-                className="btn-swiss min-h-[42px] min-w-[42px] p-2 bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-300 flex items-center justify-center cursor-pointer"
+                className="pt-btn min-h-[44px] min-w-[44px] p-2 rounded-[10px] bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#cdd9d1] flex items-center justify-center cursor-pointer"
               >
-                <RefreshCw size={16} className={isCheckingStatus ? 'animate-spin' : ''} />
+                <RefreshCw size={16} className={isCheckingStatus ? 'animate-spin text-[#0f6b43]' : ''} />
               </button>
             </div>
           </div>
         </div>
 
-        {/* ÚNICA SUB-NAVEGAÇÃO LIMPA DENTRO DE CAMPANHA WPP */}
-        <div className="border-t border-zinc-200 px-4 sm:px-5 bg-[#fafaf9] flex items-center gap-1 overflow-x-auto">
+        {/* SUB-NAVEGAÇÃO LIMPA DENTRO DE CAMPANHA WPP */}
+        <div
+          role="tablist"
+          aria-label="Seções da campanha WhatsApp"
+          className="border-t border-[#e1e8e3] px-4 sm:px-5 bg-[#f6f9f7] flex items-center gap-1 overflow-x-auto"
+        >
           {[
-            { id: 'campaign' as const, label: 'Disparador & Fila', icon: <Smartphone size={14} /> },
+            { id: 'campaign' as const, label: 'Disparador e fila', icon: <Smartphone size={14} /> },
             {
               id: 'logs' as const,
-              label: 'Logs na Nuvem',
+              label: 'Logs na nuvem',
               icon: <Database size={14} />,
               count: cloudLogs.length,
             },
@@ -1790,23 +1814,27 @@ export function WhatsAppCampaignPanel({
               <button
                 key={sub.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => {
                   soundEngine.playMechanicalClick('secondary');
                   setActiveMainTab(sub.id);
                   if (sub.id === 'logs') fetchLogs();
                 }}
-                className={`relative min-h-[44px] px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wide flex items-center gap-2 shrink-0 transition-colors cursor-pointer ${
-                  active ? 'text-zinc-950 font-bold' : 'text-zinc-500 hover:text-zinc-900'
+                className={`relative min-h-[44px] px-3.5 py-2 text-xs font-medium flex items-center gap-2 shrink-0 transition-colors cursor-pointer ${
+                  active ? 'text-[#0a3d2a] font-semibold' : 'text-[#5e6e64] hover:text-[#111815]'
                 }`}
               >
                 {sub.icon}
                 <span>{sub.label}</span>
                 {sub.count !== undefined && sub.count > 0 && (
-                  <span className="bg-zinc-950 text-[#d9f500] px-1.5 py-0.5 text-[10px] leading-none tabular-nums">
+                  <span className="bg-[#0c4f36] text-white px-2 py-0.5 rounded-full font-mono text-[10px] leading-none tabular-nums">
                     {sub.count}
                   </span>
                 )}
-                {active && <span className="absolute bottom-0 inset-x-0 h-[2px] bg-zinc-950" />}
+                {active && (
+                  <span className="absolute bottom-0 inset-x-2 h-[2.5px] rounded-full bg-[#0f6b43]" />
+                )}
               </button>
             );
           })}
@@ -1821,16 +1849,16 @@ export function WhatsAppCampaignPanel({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="bg-white border border-zinc-900 p-4 sm:p-5 flex flex-col gap-4"
+            className="pt-card border-[#b8dec9] p-4 sm:p-5 flex flex-col gap-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e1e8e3]">
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-amber-700 font-bold">
-                  Validação Imediata
+                <span className="text-[11px] font-semibold text-[#0f6b43]">
+                  Validação imediata
                 </span>
-                <h3 className="text-base font-bold text-zinc-950 flex items-center gap-2">
-                  <FlaskConical size={16} className="text-zinc-700" />
-                  <span>Disparo de Teste Rápido</span>
+                <h3 className="text-base font-semibold text-[#111815] flex items-center gap-2 mt-0.5">
+                  <FlaskConical size={16} className="text-[#0f6b43]" />
+                  <span>Disparo de teste rápido</span>
                 </h3>
               </div>
               <div className="flex items-center gap-2">
@@ -1841,16 +1869,16 @@ export function WhatsAppCampaignPanel({
                       soundEngine.playMechanicalClick('secondary');
                       setTestPhone(serviceStatus.phone || '');
                     }}
-                    className="btn-swiss min-h-[36px] px-3 py-1 bg-[#f5f5f3] hover:bg-zinc-950 hover:text-[#d9f500] border border-zinc-300 font-mono text-[11px] font-semibold cursor-pointer"
+                    className="pt-btn min-h-[38px] px-3 py-1 rounded-full bg-[#f1f8f3] hover:bg-[#0c4f36] text-[#0a3d2a] hover:text-white border border-[#b8dec9] text-xs font-semibold cursor-pointer"
                   >
-                    Usar Meu WhatsApp
+                    Usar meu WhatsApp
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowQuickTest(false)}
                   aria-label="Fechar teste rápido"
-                  className="p-1.5 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                  className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] hover:bg-[#eef3f0] cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -1859,27 +1887,27 @@ export function WhatsAppCampaignPanel({
 
             <form onSubmit={handleSendTest} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
               <div className="md:col-span-4 flex flex-col gap-1.5">
-                <label className="font-mono text-[11px] uppercase font-semibold text-zinc-600">
-                  Número de Teste (DDD ou +DDI)
+                <label className="text-xs font-medium text-[#2b3a31]">
+                  Número de teste (DDD ou +DDI)
                 </label>
                 <input
                   type="text"
                   value={testPhone}
                   onChange={(e) => setTestPhone(e.target.value)}
                   placeholder="Ex: (11) 99999-8888"
-                  className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white font-mono text-xs font-semibold focus:outline-none"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white font-mono text-[16px] sm:text-xs font-semibold text-[#111815] focus:outline-none"
                 />
               </div>
 
               <div className="md:col-span-5 flex flex-col gap-1.5">
-                <label className="font-mono text-[11px] uppercase font-semibold text-zinc-600">
-                  Mensagem de Teste
+                <label className="text-xs font-medium text-[#2b3a31]">
+                  Mensagem de teste
                 </label>
                 <input
                   type="text"
                   value={testMessage}
                   onChange={(e) => setTestMessage(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white text-xs focus:outline-none"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                 />
               </div>
 
@@ -1887,7 +1915,7 @@ export function WhatsAppCampaignPanel({
                 <button
                   type="submit"
                   disabled={isSendingTest || !testPhone.trim()}
-                  className="btn-swiss w-full min-h-[44px] px-4 py-2 bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 border border-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="pt-btn w-full min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSendingTest ? (
                     <>
@@ -1896,8 +1924,8 @@ export function WhatsAppCampaignPanel({
                     </>
                   ) : (
                     <>
-                      <Send size={14} strokeWidth={2.4} />
-                      <span>Enviar Teste</span>
+                      <Send size={14} strokeWidth={2.2} />
+                      <span>Enviar teste</span>
                     </>
                   )}
                 </button>
@@ -1906,15 +1934,19 @@ export function WhatsAppCampaignPanel({
 
             {testFeedback && (
               <div
-                className={`p-3 border text-xs font-mono flex items-center justify-between gap-2 flex-wrap ${
+                role="status"
+                className={`p-3 rounded-[12px] border text-xs flex items-center justify-between gap-2 flex-wrap ${
                   testFeedback.success
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : 'bg-red-50 border-red-300 text-red-900'
+                    ? 'bg-[#e3f1e8] border-[#b8dec9] text-[#0a3d2a]'
+                    : 'bg-[#fdeeee] border-[#f3c9c6] text-[#8a1f1d]'
                 }`}
               >
-                <span>{testFeedback.message}</span>
+                <span className="font-medium">
+                  {testFeedback.success ? '✓ ' : '✕ '}
+                  {testFeedback.message}
+                </span>
                 {testFeedback.queue_id && (
-                  <span className="text-[11px] text-zinc-600 tabular-nums">
+                  <span className="font-mono text-[11px] text-[#5e6e64] tabular-nums">
                     ID {testFeedback.queue_id} · {testFeedback.time}
                   </span>
                 )}
@@ -1932,33 +1964,33 @@ export function WhatsAppCampaignPanel({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="bg-white border border-zinc-900 p-4 sm:p-6 flex flex-col gap-5"
+            className="pt-card border-[#b8dec9] p-4 sm:p-6 flex flex-col gap-5"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-zinc-200">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#e1e8e3]">
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-500">
-                  Proteção Anti-Ban & Humanização
+                <span className="text-[11px] font-semibold text-[#0f6b43]">
+                  Proteção anti-ban e humanização
                 </span>
-                <h3 className="text-lg font-extrabold text-zinc-950 mt-0.5">
-                  Espaçamento, Digitação & Cota Diária
+                <h3 className="text-lg font-semibold text-[#111815] mt-0.5">
+                  Espaçamento, digitação e cota diária
                 </h3>
               </div>
 
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-mono text-[10px] uppercase text-zinc-500 mr-1">Presets:</span>
+              <div className="pt-chips">
+                <span className="text-xs font-medium text-[#5e6e64] mr-1">Perfis prontos:</span>
                 {(
                   [
-                    { id: 'safe', label: 'Ultra Seguro' },
+                    { id: 'safe', label: 'Ultra seguro' },
                     { id: 'medium', label: 'Equilibrado' },
                     { id: 'fast', label: 'Acelerado' },
-                    { id: 'test', label: 'Teste Rápido' },
+                    { id: 'test', label: 'Teste rápido' },
                   ] as const
                 ).map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => applyPreset(p.id)}
-                    className="btn-swiss min-h-[36px] px-3 py-1 bg-[#f5f5f3] hover:bg-zinc-950 hover:text-[#d9f500] border border-zinc-300 font-mono text-[11px] font-semibold uppercase cursor-pointer"
+                    className="pt-btn min-h-[38px] px-3.5 py-1 rounded-full bg-[#f6f9f7] hover:bg-[#0c4f36] text-[#2b3a31] hover:text-white border border-[#cdd9d1] hover:border-[#0c4f36] text-xs font-semibold cursor-pointer"
                   >
                     {p.label}
                   </button>
@@ -1967,28 +1999,31 @@ export function WhatsAppCampaignPanel({
             </div>
 
             {configSuccessMsg && (
-              <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 font-mono text-xs flex items-center gap-2">
-                <CheckCircle2 size={15} className="text-emerald-700 shrink-0" />
+              <div
+                role="status"
+                className="p-3 rounded-[12px] bg-[#e3f1e8] border border-[#b8dec9] text-[#0a3d2a] text-xs font-medium flex items-center gap-2"
+              >
+                <CheckCircle2 size={15} className="text-[#0f6b43] shrink-0" />
                 <span>{configSuccessMsg}</span>
               </div>
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Bloco 1: Espaçamento */}
-              <div className="bg-[#fafaf9] border border-zinc-200 p-4 flex flex-col gap-3.5">
-                <div className="pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900 flex items-center gap-1.5">
-                    <Clock size={14} /> 01. Espaçamento
+              <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-4 flex flex-col gap-3.5">
+                <div className="pb-2 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                    <Clock size={14} className="text-[#0f6b43]" /> 1. Espaçamento entre envios
                   </span>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
-                    Intervalo aleatório entre cada envio da fila.
+                  <p className="text-xs text-[#5e6e64] mt-0.5">
+                    Intervalo aleatório entre cada contato da fila.
                   </p>
                 </div>
 
                 <div className="space-y-3">
-                  <div className="space-y-1">
-                    <div className="flex justify-between items-center text-xs font-mono">
-                      <span className="text-zinc-700">Delay Mínimo</span>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-[#2b3a31] font-medium">Intervalo mínimo</span>
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
@@ -2025,9 +2060,9 @@ export function WhatsAppCampaignPanel({
                               });
                             }
                           }}
-                          className="w-16 px-2 py-1 border border-zinc-300 text-right font-mono font-bold text-xs bg-white tabular-nums"
+                          className="w-16 px-2 py-1 rounded-[8px] border border-[#cdd9d1] text-right font-mono font-semibold text-xs bg-white text-[#111815] tabular-nums"
                         />
-                        <span className="text-zinc-500">s</span>
+                        <span className="text-[#5e6e64] font-mono">s</span>
                       </div>
                     </div>
                     <input
@@ -2049,13 +2084,13 @@ export function WhatsAppCampaignPanel({
                           max_delay_sec: Math.max(val, prev.max_delay_sec),
                         }));
                       }}
-                      className="w-full accent-zinc-950 cursor-pointer"
+                      className="w-full accent-[#0f6b43] cursor-pointer"
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between items-center text-xs font-mono">
-                      <span className="text-zinc-700">Delay Máximo</span>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-[#2b3a31] font-medium">Intervalo máximo</span>
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
@@ -2086,9 +2121,9 @@ export function WhatsAppCampaignPanel({
                               });
                             }
                           }}
-                          className="w-16 px-2 py-1 border border-zinc-300 text-right font-mono font-bold text-xs bg-white tabular-nums"
+                          className="w-16 px-2 py-1 rounded-[8px] border border-[#cdd9d1] text-right font-mono font-semibold text-xs bg-white text-[#111815] tabular-nums"
                         />
-                        <span className="text-zinc-500">s</span>
+                        <span className="text-[#5e6e64] font-mono">s</span>
                       </div>
                     </div>
                     <input
@@ -2105,17 +2140,17 @@ export function WhatsAppCampaignPanel({
                         });
                         setAntiBanConfig((prev) => ({ ...prev, max_delay_sec: Number(e.target.value) }));
                       }}
-                      className="w-full accent-zinc-950 cursor-pointer"
+                      className="w-full accent-[#0f6b43] cursor-pointer"
                     />
                   </div>
 
-                  <div className="p-2.5 bg-white border border-zinc-200 text-[11px] font-mono text-zinc-600 tabular-nums">
+                  <div className="p-2.5 rounded-[10px] bg-white border border-[#e1e8e3] text-xs text-[#5e6e64] tabular-nums">
                     Média:{' '}
-                    <strong className="text-zinc-950">
+                    <strong className="font-mono text-[#111815]">
                       {Math.round((antiBanConfig.min_delay_sec + antiBanConfig.max_delay_sec) / 2)}s
                     </strong>{' '}
-                    · {selectedCount} leads ≈{' '}
-                    <strong className="text-zinc-950">
+                    · {pluralizar(selectedCount, 'lead')} ≈{' '}
+                    <strong className="font-mono text-[#111815]">
                       {selectedCount > 0
                         ? (
                             (selectedCount *
@@ -2130,20 +2165,20 @@ export function WhatsAppCampaignPanel({
               </div>
 
               {/* Bloco 2: Digitação Humanizada */}
-              <div className="bg-[#fafaf9] border border-zinc-200 p-4 flex flex-col gap-3.5">
-                <div className="pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900">
-                    02. Digitação Humanizada
+              <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-4 flex flex-col gap-3.5">
+                <div className="pb-2 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815]">
+                    2. Digitação humanizada
                   </span>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
-                    Duração do status &quot;digitando...&quot; antes do envio.
+                  <p className="text-xs text-[#5e6e64] mt-0.5">
+                    Duração do status &ldquo;digitando...&rdquo; antes do envio.
                   </p>
                 </div>
 
                 <div className="space-y-3">
-                  <div className="space-y-1">
-                    <div className="flex justify-between items-center text-xs font-mono">
-                      <span className="text-zinc-700">Velocidade/Char</span>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-[#2b3a31] font-medium">Velocidade por caractere</span>
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
@@ -2177,9 +2212,9 @@ export function WhatsAppCampaignPanel({
                               });
                             }
                           }}
-                          className="w-16 px-2 py-1 border border-zinc-300 text-right font-mono font-bold text-xs bg-white tabular-nums"
+                          className="w-16 px-2 py-1 rounded-[8px] border border-[#cdd9d1] text-right font-mono font-semibold text-xs bg-white text-[#111815] tabular-nums"
                         />
-                        <span className="text-zinc-500">ms</span>
+                        <span className="text-[#5e6e64] font-mono">ms</span>
                       </div>
                     </div>
                     <input
@@ -2200,13 +2235,13 @@ export function WhatsAppCampaignPanel({
                           typing_speed_ms: Number(e.target.value),
                         }));
                       }}
-                      className="w-full accent-zinc-950 cursor-pointer"
+                      className="w-full accent-[#0f6b43] cursor-pointer"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <span className="font-mono text-[10px] uppercase text-zinc-500">Mín (s)</span>
+                      <span className="text-[11px] font-medium text-[#5e6e64]">Mínimo (s)</span>
                       <input
                         type="number"
                         inputMode="numeric"
@@ -2242,11 +2277,11 @@ export function WhatsAppCampaignPanel({
                             });
                           }
                         }}
-                        className="w-full px-2.5 py-1.5 border border-zinc-300 font-mono text-xs bg-white font-bold tabular-nums"
+                        className="w-full px-2.5 py-1.5 rounded-[8px] border border-[#cdd9d1] font-mono text-xs bg-white font-semibold text-[#111815] tabular-nums"
                       />
                     </div>
                     <div className="space-y-1">
-                      <span className="font-mono text-[10px] uppercase text-zinc-500">Máx (s)</span>
+                      <span className="text-[11px] font-medium text-[#5e6e64]">Máximo (s)</span>
                       <input
                         type="number"
                         inputMode="numeric"
@@ -2276,7 +2311,7 @@ export function WhatsAppCampaignPanel({
                             });
                           }
                         }}
-                        className="w-full px-2.5 py-1.5 border border-zinc-300 font-mono text-xs bg-white font-bold tabular-nums"
+                        className="w-full px-2.5 py-1.5 rounded-[8px] border border-[#cdd9d1] font-mono text-xs bg-white font-semibold text-[#111815] tabular-nums"
                       />
                     </div>
                   </div>
@@ -2284,21 +2319,21 @@ export function WhatsAppCampaignPanel({
                   <button
                     type="button"
                     onClick={runLiveTypingSimulation}
-                    className="btn-swiss w-full min-h-[38px] bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase cursor-pointer"
+                    className="pt-btn w-full min-h-[40px] rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-[#7fe0b0] text-xs font-semibold cursor-pointer"
                   >
-                    Simular Digitação ({estimatedTypingSec}s)
+                    Simular digitação ({estimatedTypingSec}s)
                   </button>
                 </div>
               </div>
 
               {/* Bloco 3: Limite Diário */}
-              <div className="bg-[#fafaf9] border border-zinc-200 p-4 flex flex-col gap-3.5">
-                <div className="pb-2 border-b border-zinc-200">
-                  <span className="font-mono text-xs font-bold uppercase text-zinc-900">
-                    03. Cota Diária & Reset
+              <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-4 flex flex-col gap-3.5">
+                <div className="pb-2 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815]">
+                    3. Cota diária e reinício
                   </span>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
-                    Bloqueia novos envios automaticamente ao atingir o teto.
+                  <p className="text-xs text-[#5e6e64] mt-0.5">
+                    Pausa novos envios automaticamente ao atingir o teto.
                   </p>
                 </div>
 
@@ -2330,7 +2365,7 @@ export function WhatsAppCampaignPanel({
                           });
                         }
                       }}
-                      className="w-20 px-2.5 py-2 border border-zinc-300 font-mono text-sm bg-white font-bold tabular-nums"
+                      className="w-20 px-2.5 py-2 rounded-[8px] border border-[#cdd9d1] font-mono text-sm bg-white font-semibold text-[#111815] tabular-nums"
                     />
                     <div className="flex gap-1 flex-wrap">
                       {[15, 30, 50, 100].map((val) => (
@@ -2350,10 +2385,10 @@ export function WhatsAppCampaignPanel({
                               `Limite diário atualizado para ${val} leads/dia.`
                             );
                           }}
-                          className={`min-h-[34px] px-2.5 py-1 text-[11px] font-mono font-bold border transition-colors cursor-pointer tabular-nums ${
+                          className={`pt-btn min-h-[36px] px-2.5 py-1 rounded-full text-xs font-mono font-semibold border transition-colors cursor-pointer tabular-nums ${
                             antiBanConfig.daily_limit === val
-                              ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                              : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-950'
+                              ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                              : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                           }`}
                         >
                           {val}
@@ -2362,36 +2397,36 @@ export function WhatsAppCampaignPanel({
                     </div>
                   </div>
 
-                  <div className="p-3 bg-white border border-zinc-200 flex items-center justify-between gap-2">
+                  <div className="p-3 rounded-[12px] bg-white border border-[#e1e8e3] flex items-center justify-between gap-2">
                     <div>
-                      <span className="block font-mono text-[10px] text-zinc-500 uppercase">
-                        Enviadas Hoje
+                      <span className="block text-[11px] text-[#5e6e64]">
+                        Enviadas hoje
                       </span>
-                      <span className="font-mono text-sm font-bold text-zinc-950 tabular-nums">
+                      <span className="font-mono text-sm font-semibold text-[#111815] tabular-nums">
                         {serviceStatus.sent_today} / {antiBanConfig.daily_limit}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleResetCounter}
-                      className="btn-swiss min-h-[36px] px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[11px] font-bold uppercase cursor-pointer"
+                      className="pt-btn min-h-[38px] px-3 py-1 rounded-[10px] bg-[#fdf6e7] hover:bg-[#faeccd] text-[#7a4b06] border border-[#f2d9a2] text-xs font-semibold cursor-pointer"
                     >
-                      Zerar Hoje
+                      Zerar hoje
                     </button>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-200">
-              <span className="text-xs font-mono text-zinc-500">
-                Persistido em <code className="bg-[#f5f5f3] px-1.5 py-0.5">antiban_config.json</code>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#e1e8e3]">
+              <span className="text-xs text-[#5e6e64]">
+                Persistido em <code className="bg-[#f6f9f7] border border-[#e1e8e3] px-1.5 py-0.5 rounded font-mono text-[11px] text-[#2b3a31]">antiban_config.json</code>
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowConfigPanel(false)}
-                  className="btn-swiss min-h-[42px] px-4 py-2 bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-700 font-mono text-xs font-semibold uppercase cursor-pointer"
+                  className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-white hover:bg-[#eef3f0] border border-[#cdd9d1] text-[#2b3a31] text-xs font-semibold cursor-pointer"
                 >
                   Fechar
                 </button>
@@ -2399,9 +2434,9 @@ export function WhatsAppCampaignPanel({
                   type="button"
                   onClick={handleSaveConfig}
                   disabled={isSavingConfig}
-                  className="btn-swiss min-h-[42px] px-5 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                  className="pt-btn min-h-[44px] px-5 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  {isSavingConfig ? 'Salvando...' : 'Salvar Regras'}
+                  {isSavingConfig ? 'Salvando...' : 'Salvar regras'}
                 </button>
               </div>
             </div>
@@ -2416,25 +2451,26 @@ export function WhatsAppCampaignPanel({
       {activeMainTab === 'campaign' && (
         <>
           {/* Seletor Mobile Compacto (< 1024px) */}
-          <div className="grid grid-cols-3 lg:hidden bg-white border border-zinc-200 p-1 gap-1">
+          <div className="grid grid-cols-3 lg:hidden pt-card p-1.5 gap-1.5">
             {(
               [
-                { id: 'compose', label: 'Mensagem', icon: <Sliders size={13} /> },
-                { id: 'queue', label: `Fila (${leadItems.length})`, icon: <UserCheck size={13} /> },
-                { id: 'preview', label: 'Preview', icon: <Smartphone size={13} /> },
+                { id: 'compose', label: 'Mensagem', icon: <Sliders size={14} /> },
+                { id: 'queue', label: `Fila (${leadItems.length})`, icon: <UserCheck size={14} /> },
+                { id: 'preview', label: 'Preview', icon: <Smartphone size={14} /> },
               ] as const
             ).map((sec) => (
               <button
                 key={sec.id}
                 type="button"
+                aria-pressed={mobileSection === sec.id}
                 onClick={() => {
                   soundEngine.playMechanicalClick('secondary');
                   setMobileSection(sec.id);
                 }}
-                className={`min-h-[42px] px-2 py-2 font-mono text-[11px] font-bold uppercase flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`pt-btn min-h-[44px] px-2 py-2 rounded-[10px] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                   mobileSection === sec.id
-                    ? 'bg-zinc-950 text-[#d9f500]'
-                    : 'bg-white text-zinc-600 hover:bg-zinc-50'
+                    ? 'bg-[#0c4f36] text-white'
+                    : 'bg-white text-[#5e6e64] hover:bg-[#f6f9f7]'
                 }`}
               >
                 {sec.icon}
@@ -2452,22 +2488,22 @@ export function WhatsAppCampaignPanel({
             >
               {/* Card: Mensagem & Variáveis */}
               <div
-                className={`bg-white border border-zinc-200 p-4 sm:p-5 flex-col gap-4 ${
+                className={`pt-card p-4 sm:p-5 flex-col gap-4 ${
                   mobileSection === 'compose' ? 'flex' : 'hidden lg:flex'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-200">
-                  <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-tight text-zinc-950 flex items-center gap-2">
-                    <Sliders size={16} className="text-zinc-600" />
-                    <span>Mensagem & Variáveis</span>
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#e1e8e3]">
+                  <h2 className="text-base font-semibold text-[#111815] flex items-center gap-2">
+                    <Sliders size={16} className="text-[#0f6b43]" />
+                    <span>Mensagem e variáveis</span>
                   </h2>
-                  <span className="font-mono text-xs text-zinc-500 tabular-nums">
-                    ~{estimatedTypingSec}s digitação
+                  <span className="font-mono text-xs text-[#5e6e64] bg-[#f6f9f7] border border-[#e1e8e3] px-2.5 py-0.5 rounded-full tabular-nums">
+                    ~{estimatedTypingSec}s de digitação
                   </span>
                 </div>
 
                 {/* Modelos Prontos */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {HIGH_RESPONSE_TEMPLATES.map((tpl) => {
                     const isSelected = messageTemplate.trim() === tpl.body.trim();
                     return (
@@ -2475,19 +2511,24 @@ export function WhatsAppCampaignPanel({
                         key={tpl.id}
                         type="button"
                         onClick={() => applyTemplateWithFlash(tpl.body)}
-                        className={`btn-swiss p-3 border text-left flex flex-col gap-1 transition-colors cursor-pointer ${
+                        className={`pt-btn p-3.5 rounded-[14px] border text-left flex flex-col gap-1 transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#f5f5f3] border-zinc-950'
-                            : 'bg-white border-zinc-200 hover:border-zinc-900'
+                            ? 'bg-[#f1f8f3] border-[#0f6b43] ring-1 ring-[#0f6b43]/15'
+                            : 'bg-white border-[#e1e8e3] hover:border-[#0f6b43]/60'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-bold text-zinc-950">{tpl.title}</span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-semibold text-[#111815]">{tpl.title}</span>
                           {isSelected && (
-                            <span className="w-2 h-2 bg-[#d9f500] border border-zinc-900 shrink-0" />
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#0f6b43] text-white text-[10px] font-bold shrink-0"
+                            >
+                              ✓
+                            </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-zinc-500 line-clamp-2 leading-snug">
+                        <span className="text-[11px] text-[#5e6e64] line-clamp-2 leading-snug">
                           {tpl.preview}
                         </span>
                       </button>
@@ -2496,8 +2537,8 @@ export function WhatsAppCampaignPanel({
                 </div>
 
                 {/* Tags Dinâmicas */}
-                <div className="flex flex-wrap items-center gap-1.5 relative">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 mr-1">
+                <div className="pt-chips relative">
+                  <span className="text-xs font-medium text-[#5e6e64] mr-1">
                     Variáveis:
                   </span>
                   {(['nome', 'empresa', 'cidade', 'categoria', 'saudacao', 'telefone'] as const).map(
@@ -2506,7 +2547,7 @@ export function WhatsAppCampaignPanel({
                         key={tagKey}
                         type="button"
                         onClick={() => insertTag(tagKey)}
-                        className="btn-swiss min-h-[34px] px-2.5 py-1 bg-[#f5f5f3] hover:bg-[#d9f500] text-zinc-800 hover:text-zinc-950 border border-zinc-300 hover:border-zinc-950 font-mono text-[11px] font-semibold cursor-pointer"
+                        className="pt-btn min-h-[36px] px-3 py-1 rounded-full bg-[#f6f9f7] hover:bg-[#e3f1e8] text-[#2b3a31] hover:text-[#0a3d2a] border border-[#cdd9d1] hover:border-[#0f6b43] font-mono text-[11px] font-semibold cursor-pointer"
                       >
                         + {`{{${tagKey}}}`}
                       </button>
@@ -2517,11 +2558,11 @@ export function WhatsAppCampaignPanel({
                     {jumpingTag && (
                       <motion.div
                         key={jumpingTag.id}
-                        initial={{ y: -6, x: 16, scale: 1.1, opacity: 1 }}
+                        initial={{ y: -6, x: 16, scale: 1.08, opacity: 1 }}
                         animate={{ y: 42, x: 32, scale: 0.9, opacity: 0 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                        className="pointer-events-none absolute left-4 top-6 z-20 px-2 py-0.5 bg-[#d9f500] text-zinc-950 border border-zinc-950 font-mono text-[11px] font-bold"
+                        className="pointer-events-none absolute left-4 top-6 z-20 px-2.5 py-0.5 rounded-full bg-[#0f6b43] text-white font-mono text-[11px] font-semibold shadow-sm"
                       >
                         + {jumpingTag.tag}
                       </motion.div>
@@ -2530,65 +2571,65 @@ export function WhatsAppCampaignPanel({
                 </div>
 
                 {/* Textarea */}
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2">
                   <motion.div
                     key={templateFlashKey}
-                    initial={templateFlashKey > 0 ? { backgroundColor: '#f4ff99' } : false}
-                    animate={{ backgroundColor: '#fafaf9' }}
+                    initial={templateFlashKey > 0 ? { backgroundColor: '#e3f1e8' } : false}
+                    animate={{ backgroundColor: '#f6f9f7' }}
                     transition={{ duration: 0.24 }}
-                    className="w-full border border-zinc-300 focus-within:border-zinc-950 transition-colors"
+                    className="w-full rounded-[12px] border border-[#cdd9d1] focus-within:border-[#0f6b43] focus-within:bg-white transition-colors overflow-hidden"
                   >
                     <textarea
                       rows={5}
                       value={messageTemplate}
                       onChange={(e) => setMessageTemplate(e.target.value)}
-                      placeholder="Escreva a mensagem utilizando as tags dinâmicas..."
-                      className={`w-full p-3.5 font-mono text-xs sm:text-[13px] leading-relaxed text-zinc-900 focus:outline-none bg-transparent block ${
+                      placeholder="Escreva a mensagem utilizando as variáveis dinâmicas..."
+                      className={`w-full p-3.5 text-[16px] sm:text-[13.5px] leading-relaxed text-[#111815] focus:outline-none bg-transparent block ${
                         templateFlashKey > 0 ? 'animate-template-flash' : ''
                       }`}
                     />
                   </motion.div>
-                  <div className="flex flex-wrap justify-between items-center gap-2 text-[11px] font-mono text-zinc-500">
+                  <div className="flex flex-wrap justify-between items-center gap-2 text-xs text-[#5e6e64]">
                     <span className="flex items-center gap-1.5">
                       <OdometerCounter value={messageTemplate.length} />
                       <span>caracteres</span>
                     </span>
-                    <span className="tabular-nums">
+                    <span className="font-mono text-[11px] tabular-nums">
                       Intervalo anti-ban: {antiBanConfig.min_delay_sec}s–{antiBanConfig.max_delay_sec}s
                     </span>
                   </div>
                 </div>
 
                 {/* URL de Mídia Opcional */}
-                <div className="pt-3 border-t border-zinc-100 flex flex-col gap-1.5">
-                  <label className="font-mono text-[11px] uppercase font-semibold text-zinc-600 flex items-center gap-1.5">
-                    <ImageIcon size={13} />
-                    <span>URL de Imagem ou Documento (Opcional)</span>
+                <div className="pt-3 border-t border-[#e1e8e3] flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-[#2b3a31] flex items-center gap-1.5">
+                    <ImageIcon size={14} className="text-[#5e6e64]" />
+                    <span>URL de imagem ou documento (opcional)</span>
                   </label>
                   <input
                     type="url"
                     value={mediaUrl}
                     onChange={(e) => setMediaUrl(e.target.value)}
                     placeholder="https://exemplo.com/catalogo.jpg"
-                    className="w-full min-h-[42px] px-3 py-2 bg-[#f5f5f3] border border-zinc-300 focus:border-zinc-950 focus:bg-white font-mono text-xs focus:outline-none"
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white font-mono text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                 </div>
               </div>
 
               {/* Card: Fila de Leads */}
               <div
-                className={`bg-white border border-zinc-200 p-4 sm:p-5 flex-col gap-4 ${
+                className={`pt-card p-4 sm:p-5 flex-col gap-4 ${
                   mobileSection === 'queue' ? 'flex' : 'hidden lg:flex'
                 }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#e1e8e3]">
                   <div>
-                    <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-tight text-zinc-950 flex items-center gap-2">
-                      <UserCheck size={16} className="text-zinc-600" />
-                      <span>Fila de Envio ({leadItems.length})</span>
+                    <h2 className="text-base font-semibold text-[#111815] flex items-center gap-2">
+                      <UserCheck size={16} className="text-[#0f6b43]" />
+                      <span>Fila de envio ({leadItems.length})</span>
                     </h2>
-                    <span className="text-xs font-mono text-zinc-500 tabular-nums">
-                      {selectedCount} selecionado(s)
+                    <span className="text-xs text-[#5e6e64] tabular-nums">
+                      {pluralizar(selectedCount, 'contato selecionado', 'contatos selecionados')}
                     </span>
                   </div>
 
@@ -2596,21 +2637,21 @@ export function WhatsAppCampaignPanel({
                     <button
                       type="button"
                       onClick={handleSimulateQueueFlow}
-                      className="btn-swiss min-h-[36px] px-2.5 py-1 bg-[#d9f500] hover:bg-[#cbe600] border border-zinc-950 font-mono text-[11px] font-bold uppercase text-zinc-950 flex items-center gap-1 cursor-pointer"
+                      className="pt-btn min-h-[38px] px-3 py-1 rounded-full bg-[#e3f1e8] hover:bg-[#0f6b43] text-[#0a3d2a] hover:text-white border border-[#b8dec9] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Zap size={12} /> Simular
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleSelectAll(true)}
-                      className="btn-swiss min-h-[36px] px-2.5 py-1 bg-white hover:bg-zinc-100 border border-zinc-300 font-mono text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                      className="pt-btn min-h-[38px] px-3 py-1 rounded-full bg-white hover:bg-[#f1f8f3] border border-[#cdd9d1] text-xs font-medium text-[#2b3a31] cursor-pointer"
                     >
-                      Marcar Todos
+                      Marcar todos
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleSelectAll(false)}
-                      className="btn-swiss min-h-[36px] px-2.5 py-1 bg-white hover:bg-zinc-100 border border-zinc-300 font-mono text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                      className="pt-btn min-h-[38px] px-3 py-1 rounded-full bg-white hover:bg-[#f1f8f3] border border-[#cdd9d1] text-xs font-medium text-[#2b3a31] cursor-pointer"
                     >
                       Limpar
                     </button>
@@ -2621,7 +2662,7 @@ export function WhatsAppCampaignPanel({
                 <div className="relative">
                   <Search
                     size={15}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
                   />
                   <input
                     type="text"
@@ -2629,14 +2670,14 @@ export function WhatsAppCampaignPanel({
                     onChange={(e) => setLeadSearch(e.target.value)}
                     aria-label="Buscar leads na fila de envio"
                     placeholder="Buscar na fila por empresa, cidade ou telefone..."
-                    className="w-full min-h-[42px] pl-9 pr-8 py-2 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 focus:bg-white font-mono text-xs focus:outline-none"
+                    className="w-full min-h-[44px] pl-10 pr-9 py-2 rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                   />
                   {leadSearch && (
                     <button
                       type="button"
                       onClick={() => setLeadSearch('')}
                       aria-label="Limpar busca da fila"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#5e6e64] hover:text-[#111815] cursor-pointer"
                     >
                       <X size={14} />
                     </button>
@@ -2644,31 +2685,33 @@ export function WhatsAppCampaignPanel({
                 </div>
 
                 {/* Lista de Itens */}
-                <div className="max-h-[380px] overflow-y-auto flex flex-col divide-y divide-zinc-200 border border-zinc-200 custom-scrollbar">
+                <div className="max-h-[400px] overflow-y-auto flex flex-col divide-y divide-[#e1e8e3] border border-[#e1e8e3] rounded-[14px] custom-scrollbar">
                   {filteredLeadItems.length === 0 ? (
-                    <div className="p-8 text-center font-mono text-zinc-500 text-xs flex flex-col items-center gap-3">
-                      <Phone size={26} className="text-zinc-400" />
-                      <p>
+                    <div className="p-8 text-center text-[#5e6e64] text-sm flex flex-col items-center gap-3">
+                      <div className="w-11 h-11 rounded-[14px] bg-[#f1f8f3] text-[#0f6b43] flex items-center justify-center">
+                        <Phone size={20} />
+                      </div>
+                      <p className="max-w-xs">
                         {leadItems.length === 0
-                          ? 'Nenhum lead com WhatsApp carregado na fila.'
-                          : 'Nenhum lead corresponde ao filtro.'}
+                          ? 'Nenhum contato com WhatsApp carregado na fila ainda.'
+                          : 'Nenhum contato corresponde ao termo buscado.'}
                       </p>
                       {leadItems.length === 0 && (
                         <div className="flex flex-wrap items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={handleSimulateQueueFlow}
-                            className="btn-swiss min-h-[40px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-[11px] cursor-pointer"
+                            className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs cursor-pointer"
                           >
-                            Carregar Leads Demo
+                            Carregar leads de exemplo
                           </button>
                           {onBackToSearch && (
                             <button
                               type="button"
                               onClick={onBackToSearch}
-                              className="btn-swiss min-h-[40px] px-3.5 py-2 bg-zinc-950 text-[#d9f500] font-bold uppercase text-[11px] cursor-pointer"
+                              className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#f1f8f3] hover:bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] font-semibold text-xs cursor-pointer"
                             >
-                              Extrair Leads
+                              Extrair contatos
                             </button>
                           )}
                         </div>
@@ -2678,6 +2721,9 @@ export function WhatsAppCampaignPanel({
                     filteredLeadItems.map((item) => {
                       const isCurrentActive = item.id === selectedLeadId;
                       const l = item.lead;
+                      const visual = getCampaignStatusVisual(item.status);
+                      const displayName = nomeProprio(l.name);
+
                       return (
                         <div
                           key={item.id}
@@ -2687,12 +2733,12 @@ export function WhatsAppCampaignPanel({
                           }}
                           className={`px-3.5 py-3 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                             item.status === 'sent'
-                              ? 'bg-emerald-50/70'
+                              ? 'bg-[#f1f8f3]/75'
                               : item.status === 'typing'
-                              ? 'bg-emerald-50'
+                              ? 'bg-[#e3f1e8]/70'
                               : isCurrentActive
-                              ? 'bg-[#f5f5f3] border-l-2 border-l-zinc-950'
-                              : 'bg-white hover:bg-[#fafaf9]'
+                              ? 'bg-[#f6f9f7] border-l-[3px] border-l-[#0f6b43]'
+                              : 'bg-white hover:bg-[#f6f9f7]/60'
                           }`}
                         >
                           <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -2703,19 +2749,19 @@ export function WhatsAppCampaignPanel({
                                 e.stopPropagation();
                                 handleToggleItem(item.id);
                               }}
-                              aria-label={`Selecionar ${l.name}`}
-                              className="w-4 h-4 mt-0.5 sm:mt-0 accent-zinc-950 cursor-pointer shrink-0"
+                              aria-label={`Selecionar ${displayName}`}
+                              className="w-4 h-4 mt-0.5 sm:mt-0 accent-[#0f6b43] rounded cursor-pointer shrink-0"
                             />
                             <div className="min-w-0 flex-1">
-                              <span className="block font-bold text-xs sm:text-sm text-zinc-950 truncate">
-                                {l.name}
+                              <span className="block font-semibold text-sm text-[#111815] truncate">
+                                {displayName}
                               </span>
-                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-500 mt-0.5">
-                                <span className="text-emerald-700 font-semibold tabular-nums">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5e6e64] mt-0.5">
+                                <span className="font-mono text-[#0f6b43] font-medium tabular-nums">
                                   {formatPhoneDisplay(item.phone)}
                                 </span>
-                                <span>·</span>
-                                <span className="truncate">{l.city}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">{nomeProprio(l.city)}</span>
                               </div>
                             </div>
                           </div>
@@ -2727,23 +2773,7 @@ export function WhatsAppCampaignPanel({
                               compact
                             />
 
-                            {item.status === 'sent' && (
-                              <span className="animate-sent-bounce px-2 py-1 bg-emerald-600 text-white text-[10px] font-mono font-bold uppercase flex items-center gap-1">
-                                <CheckCheck size={12} strokeWidth={2.5} /> Enviado
-                              </span>
-                            )}
-                            {item.status === 'queued' && (
-                              <span className="px-2 py-1 bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-mono font-bold uppercase flex items-center gap-1">
-                                <Clock size={11} className="animate-spin" /> Na Fila
-                              </span>
-                            )}
-                            {item.status === 'typing' && (
-                              <span className="animate-typing-border-pulse px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-500 text-[10px] font-mono font-bold uppercase flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 bg-emerald-600 animate-ping inline-block" />
-                                Digitando...
-                              </span>
-                            )}
-                            {item.status === 'failed' && (
+                            {item.status === 'failed' ? (
                               <button
                                 id={`btn-view-error-${item.id}`}
                                 type="button"
@@ -2752,12 +2782,17 @@ export function WhatsAppCampaignPanel({
                                   setSelectedErrorLead(item);
                                   setEditingPhone(item.phone);
                                 }}
-                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-[10px] font-mono font-bold uppercase flex items-center gap-1 cursor-pointer"
+                                style={{
+                                  backgroundColor: visual.fundo,
+                                  color: visual.tinta,
+                                  borderColor: visual.borda,
+                                }}
+                                className="pt-btn min-h-[30px] px-2.5 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
-                                <AlertCircle size={11} /> Ver Falha
+                                <span aria-hidden="true">{visual.icone}</span>
+                                <span>Ver falha</span>
                               </button>
-                            )}
-                            {item.status === 'limit_reached' && (
+                            ) : item.status === 'limit_reached' ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -2768,14 +2803,33 @@ export function WhatsAppCampaignPanel({
                                       'Limite diário atingido. Aumente a cota ou zere o contador em Anti-Ban.',
                                   });
                                 }}
-                                className="px-2 py-1 bg-amber-50 text-amber-900 border border-amber-400 text-[10px] font-mono font-bold uppercase cursor-pointer"
+                                style={{
+                                  backgroundColor: visual.fundo,
+                                  color: visual.tinta,
+                                  borderColor: visual.borda,
+                                }}
+                                className="pt-btn min-h-[30px] px-2.5 py-1 rounded-full border text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
-                                Limite
+                                <span aria-hidden="true">{visual.icone}</span>
+                                <span>{visual.rotulo}</span>
                               </button>
-                            )}
-                            {item.status === 'idle' && (
-                              <span className="text-[10px] font-mono text-zinc-400 uppercase">
-                                Pronto
+                            ) : (
+                              <span
+                                style={{
+                                  backgroundColor: visual.fundo,
+                                  color: visual.tinta,
+                                  borderColor: visual.borda,
+                                }}
+                                className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                                  item.status === 'sent'
+                                    ? 'animate-sent-bounce'
+                                    : item.status === 'typing'
+                                    ? 'animate-typing-border-pulse'
+                                    : ''
+                                }`}
+                              >
+                                <span aria-hidden="true">{visual.icone}</span>
+                                <span>{visual.rotulo}</span>
                               </span>
                             )}
 
@@ -2786,14 +2840,14 @@ export function WhatsAppCampaignPanel({
                                 setSelectedLeadId(item.id);
                                 setMobileSection('preview');
                               }}
-                              className="lg:hidden px-2 py-1 bg-[#f5f5f3] border border-zinc-300 text-[10px] font-mono font-semibold uppercase"
+                              className="lg:hidden min-h-[32px] px-2.5 py-1 rounded-full bg-[#f6f9f7] border border-[#cdd9d1] text-[11px] font-semibold text-[#2b3a31]"
                             >
                               Preview
                             </button>
                             <ChevronRight
-                              size={14}
+                              size={15}
                               className={`hidden sm:block ${
-                                isCurrentActive ? 'text-zinc-950' : 'text-zinc-300'
+                                isCurrentActive ? 'text-[#0f6b43]' : 'text-[#cdd9d1]'
                               }`}
                             />
                           </div>
@@ -2810,7 +2864,7 @@ export function WhatsAppCampaignPanel({
                       type="button"
                       onClick={handleStartBatchDispatch}
                       disabled={isSending || selectedCount === 0 || serviceStatus.limit_reached}
-                      className="btn-swiss min-h-[48px] px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="pt-btn min-h-[48px] px-4 py-3 rounded-[12px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isSending ? (
                         <>
@@ -2819,8 +2873,8 @@ export function WhatsAppCampaignPanel({
                         </>
                       ) : (
                         <>
-                          <Send size={15} strokeWidth={2.5} className="shrink-0" />
-                          <span>Disparar Campanha ({selectedCount})</span>
+                          <Send size={15} strokeWidth={2.2} className="shrink-0" />
+                          <span>Disparar campanha ({selectedCount})</span>
                         </>
                       )}
                     </button>
@@ -2829,16 +2883,16 @@ export function WhatsAppCampaignPanel({
                       type="button"
                       onClick={handleEnqueueToAutomation}
                       disabled={isEnqueuingAutomation || selectedCount === 0}
-                      className="btn-swiss min-h-[48px] px-4 py-3 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="pt-btn min-h-[48px] px-4 py-3 rounded-[12px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-[#7fe0b0] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isEnqueuingAutomation ? (
                         <>
                           <RefreshCw className="animate-spin shrink-0" size={16} />
-                          <span>Enviando ao Robô...</span>
+                          <span>Enviando ao robô...</span>
                         </>
                       ) : (
                         <>
-                          <Bot size={15} strokeWidth={2.4} className="shrink-0" />
+                          <Bot size={16} strokeWidth={2.2} className="shrink-0" />
                           <span>Enviar p/ Robô IA ({selectedCount})</span>
                         </>
                       )}
@@ -2846,13 +2900,16 @@ export function WhatsAppCampaignPanel({
                   </div>
 
                   {automationEnqueueSuccess && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-300 text-xs font-mono text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <span>{automationEnqueueSuccess}</span>
+                    <div
+                      role="status"
+                      className="p-3.5 rounded-[12px] bg-[#e3f1e8] border border-[#b8dec9] text-xs text-[#0a3d2a] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <span className="font-medium">✓ {automationEnqueueSuccess}</span>
                       {onOpenAutomation && (
                         <button
                           type="button"
                           onClick={onOpenAutomation}
-                          className="btn-swiss min-h-[34px] px-3 py-1 bg-zinc-950 text-[#d9f500] text-[11px] font-bold uppercase shrink-0 cursor-pointer"
+                          className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold shrink-0 cursor-pointer"
                         >
                           Abrir Piloto Automático →
                         </button>
@@ -2861,14 +2918,12 @@ export function WhatsAppCampaignPanel({
                   )}
 
                   {isSending && (
-                    <div className="w-full bg-zinc-200 h-1.5 overflow-hidden">
-                      <div
-                        className="bg-emerald-600 h-full transition-all duration-300"
-                        style={{
-                          width: `${(campaignProgress.queued / (campaignProgress.total || 1)) * 100}%`,
-                        }}
-                      />
-                    </div>
+                    <progress
+                      className="pt-progress w-full"
+                      value={campaignProgress.queued}
+                      max={Math.max(1, campaignProgress.total)}
+                      aria-label="Progresso de enfileiramento da campanha"
+                    />
                   )}
                 </div>
               </div>
@@ -2880,37 +2935,37 @@ export function WhatsAppCampaignPanel({
                 mobileSection === 'preview' ? 'flex' : 'hidden lg:flex'
               }`}
             >
-              <div className="w-full max-w-[380px] lg:sticky lg:top-32 bg-white border border-zinc-200 p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-200">
-                  <span className="font-mono text-[11px] uppercase font-bold tracking-wider text-zinc-700 flex items-center gap-1.5">
-                    <Smartphone size={14} /> Live Preview
+              <div className="w-full max-w-[388px] lg:sticky lg:top-32 pt-card p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#e1e8e3]">
+                  <span className="text-xs font-semibold text-[#111815] flex items-center gap-1.5">
+                    <Smartphone size={15} className="text-[#0f6b43]" /> Preview em tempo real
                   </span>
                   <button
                     type="button"
                     onClick={runLiveTypingSimulation}
-                    className={`btn-swiss min-h-[34px] px-2.5 py-1 border font-mono text-[11px] font-semibold cursor-pointer ${
+                    className={`pt-btn min-h-[36px] px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer ${
                       showSimulatedTyping
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-[#f5f5f3] text-zinc-700 border-zinc-300 hover:border-zinc-950'
+                        ? 'bg-[#0f6b43] text-white border-[#0f6b43]'
+                        : 'bg-[#f6f9f7] text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                     }`}
                   >
                     {simulatedCountdown !== null
                       ? `${simulatedCountdown}s digitando`
-                      : 'Simular Digitação'}
+                      : 'Simular digitação'}
                   </button>
                 </div>
 
                 {/* Mockup Smartphone WhatsApp Dark Mode */}
-                <div className="w-full bg-[#111b21] rounded-[28px] p-2 border border-zinc-900 relative overflow-hidden">
-                  <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-24 h-3.5 bg-zinc-950 rounded-full z-20" />
+                <div className="w-full bg-[#111b21] rounded-[28px] p-2 border border-[#0a3d2a]/30 relative overflow-hidden shadow-[0_14px_30px_-16px_rgba(10,61,42,0.4)]">
+                  <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-24 h-3.5 bg-[#0a1014] rounded-full z-20" />
                   <div className="w-full bg-[#0b141a] rounded-[22px] overflow-hidden flex flex-col h-[500px] sm:h-[580px] relative border border-[#222e35]">
                     {/* Status Bar */}
-                    <div className="h-8 bg-[#202c33] px-5 pt-1.5 flex items-center justify-between text-zinc-300 text-[10px] font-sans font-semibold select-none z-10">
+                    <div className="h-8 bg-[#202c33] px-5 pt-1.5 flex items-center justify-between text-[#d1d7db] text-[10px] font-sans font-semibold select-none z-10">
                       <span>14:32</span>
                       <div className="flex items-center gap-1.5">
                         <span>5G</span>
-                        <div className="w-4 h-2 border border-zinc-300 rounded-[2px] p-0.5 flex items-center">
-                          <div className="w-full h-full bg-zinc-300 rounded-[1px]" />
+                        <div className="w-4 h-2 border border-[#d1d7db] rounded-[2px] p-0.5 flex items-center">
+                          <div className="w-full h-full bg-[#d1d7db] rounded-[1px]" />
                         </div>
                       </div>
                     </div>
@@ -2924,22 +2979,22 @@ export function WhatsAppCampaignPanel({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <span className="text-white text-xs font-semibold truncate">
-                            {activeLead?.lead.name || 'Destinatário'}
+                            {activeLead ? nomeProprio(activeLead.lead.name) : 'Destinatário'}
                           </span>
                           <span className="text-[10px] truncate">
                             {simulatedCountdown !== null ? (
-                              <span className="text-[#00a884]">
+                              <span className="text-[#7fe0b0]">
                                 digitando... ({simulatedCountdown}s)
                               </span>
                             ) : showSimulatedTyping || activeLead?.status === 'typing' ? (
-                              <span className="text-[#00a884] flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#00a884] animate-ping" />
+                              <span className="text-[#7fe0b0] flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-ping" />
                                 digitando...
                               </span>
                             ) : activeLead?.status === 'queued' ? (
-                              <span className="text-amber-400">na fila...</span>
+                              <span className="text-[#f0b040]">na fila...</span>
                             ) : activeLead?.status === 'failed' ? (
-                              <span className="text-red-400">falha no envio</span>
+                              <span className="text-[#f3a27a]">falha no envio</span>
                             ) : (
                               <span className="text-[#8696a0]">online</span>
                             )}
@@ -2958,26 +3013,26 @@ export function WhatsAppCampaignPanel({
                         backgroundSize: '16px 16px',
                       }}
                     >
-                      <div className="self-center bg-[#182229] text-[#8696a0] text-[10px] font-medium px-2.5 py-0.5 rounded">
+                      <div className="self-center bg-[#182229] text-[#8696a0] text-[10px] font-medium px-2.5 py-0.5 rounded-full">
                         HOJE
                       </div>
 
                       {activeLead?.status === 'failed' && (
-                        <div className="self-center w-full bg-red-950/90 border border-red-500 text-red-200 text-xs p-2.5 rounded flex flex-col gap-1">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-red-400">
-                            <span>Falha no Envio</span>
+                        <div className="self-center w-full bg-[#3b1c1f] border border-[#cf4a48] text-[#fdeeee] text-xs p-2.5 rounded-[10px] flex flex-col gap-1">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-[#fca5a5]">
+                            <span>✕ Falha no envio</span>
                             <button
                               type="button"
                               onClick={() => {
                                 setSelectedErrorLead(activeLead);
                                 setEditingPhone(activeLead.phone);
                               }}
-                              className="text-[10px] bg-red-600 text-white px-2 py-0.5 uppercase cursor-pointer"
+                              className="text-[10px] bg-[#cf4a48] text-white px-2 py-0.5 rounded-full cursor-pointer"
                             >
-                              Ver Motivo
+                              Ver motivo
                             </button>
                           </div>
-                          <p className="text-[11px] text-zinc-300 font-mono line-clamp-2">
+                          <p className="text-[11px] text-[#fdeeee]/85 font-mono line-clamp-2">
                             {activeLead.error || 'Número não cadastrado no WhatsApp'}
                           </p>
                         </div>
@@ -2994,14 +3049,14 @@ export function WhatsAppCampaignPanel({
                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         className={`self-end max-w-[88%] ${
                           activeLead?.status === 'failed'
-                            ? 'bg-[#3b2326] border-red-800'
+                            ? 'bg-[#3b2326] border-[#cf4a48]/60'
                             : 'bg-[#005c4b] border-[#025143]'
-                        } text-[#e9edef] rounded-lg rounded-tr-none p-3 border`}
+                        } text-[#e9edef] rounded-[12px] rounded-tr-none p-3 border`}
                       >
                         {mediaUrl && (
-                          <div className="mb-2 rounded bg-black/30 border border-white/10 p-2 flex items-center gap-2">
-                            <ImageIcon size={16} className="text-[#25D366] shrink-0" />
-                            <span className="text-[10px] font-mono text-zinc-300 truncate">
+                          <div className="mb-2 rounded-[8px] bg-black/30 border border-white/10 p-2 flex items-center gap-2">
+                            <ImageIcon size={16} className="text-[#7fe0b0] shrink-0" />
+                            <span className="text-[10px] font-mono text-[#d1d7db] truncate">
                               {mediaUrl.split('/').pop() || 'Mídia anexa'}
                             </span>
                           </div>
@@ -3011,7 +3066,7 @@ export function WhatsAppCampaignPanel({
                           {activeLead?.status === 'typing' || showSimulatedTyping ? (
                             <>
                               <span>{displayedTypingText}</span>
-                              <span className="inline-block w-1.5 h-3.5 bg-[#25D366] ml-0.5 align-middle animate-cursor-500" />
+                              <span className="inline-block w-1.5 h-3.5 bg-[#7fe0b0] ml-0.5 align-middle animate-cursor-500" />
                             </>
                           ) : (
                             interpolatedMessage
@@ -3021,19 +3076,19 @@ export function WhatsAppCampaignPanel({
                         <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-[#8696a0]">
                           <span>14:32</span>
                           {activeLead?.status === 'queued' ? (
-                            <span className="text-amber-300 font-mono">Na fila</span>
+                            <span className="text-[#f0b040] font-mono">Na fila</span>
                           ) : activeLead?.status === 'typing' || showSimulatedTyping ? (
-                            <span className="text-[#25D366] font-mono">Digitando...</span>
+                            <span className="text-[#7fe0b0] font-mono">Digitando...</span>
                           ) : activeLead?.status === 'failed' ? (
-                            <span className="text-red-400 font-mono">Não entregue</span>
+                            <span className="text-[#fca5a5] font-mono">Não entregue</span>
                           ) : (
-                            <CheckCheck size={14} className="text-[#25D366]" strokeWidth={2.5} />
+                            <CheckCheck size={14} className="text-[#7fe0b0]" strokeWidth={2.5} />
                           )}
                         </div>
                       </motion.div>
 
                       {(showSimulatedTyping || activeLead?.status === 'typing') && (
-                        <div className="self-start bg-[#202c33] text-[#8696a0] rounded-lg rounded-tl-none px-3 py-1.5 text-xs flex items-center gap-2 border border-[#2a3942]">
+                        <div className="self-start bg-[#202c33] text-[#8696a0] rounded-[10px] rounded-tl-none px-3 py-1.5 text-xs flex items-center gap-2 border border-[#2a3942]">
                           <span>
                             Digitando {simulatedCountdown !== null ? `(${simulatedCountdown}s)` : ''}
                           </span>
@@ -3070,20 +3125,20 @@ export function WhatsAppCampaignPanel({
                 </div>
 
                 {/* Rodapé Telemetria Preview */}
-                <div className="bg-[#f5f5f3] border border-zinc-200 px-3 py-2 text-xs font-mono flex items-center justify-between gap-2">
-                  <span className="text-zinc-600 truncate">
-                    {activeLead?.lead.name || 'Nenhum lead selecionado'}
+                <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[12px] px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <span className="text-[#5e6e64] truncate">
+                    {activeLead ? nomeProprio(activeLead.lead.name) : 'Nenhum contato selecionado'}
                   </span>
-                  <span className="font-bold text-zinc-950 shrink-0">
+                  <span className="font-semibold text-[#0a3d2a] shrink-0">
                     {activeLead?.status === 'typing' || showSimulatedTyping
-                      ? 'Digitando'
+                      ? '… Digitando'
                       : activeLead?.status === 'sent' || justFinishedTyping
-                      ? 'Enviado'
+                      ? '✓ Enviado'
                       : activeLead?.status === 'queued'
-                      ? 'Na fila'
+                      ? '… Na fila'
                       : activeLead?.status === 'failed'
-                      ? 'Falhou'
-                      : 'Aguardando'}
+                      ? '✕ Falhou'
+                      : '– Aguardando'}
                   </span>
                 </div>
               </div>
@@ -3092,16 +3147,16 @@ export function WhatsAppCampaignPanel({
         </>
       )}
 
-      {/* SUB-ABA: LOGS NA NUVEM (SUPABASE) */}
+      {/* SUB-ABA: LOGS NA NUVEM (SUPABASE) — TABELA RESPONSIVA COM FALLBACK DE CARTÕES MOBILE */}
       {activeMainTab === 'logs' && (
-        <div className="bg-white border border-zinc-200 p-4 sm:p-6 flex flex-col gap-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-zinc-200">
+        <div className="pt-card p-4 sm:p-6 flex flex-col gap-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#e1e8e3]">
             <div>
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-500">
-                Supabase PostgreSQL
+              <span className="text-xs font-medium text-[#5e6e64]">
+                Histórico sincronizado na nuvem
               </span>
-              <h2 className="text-lg font-extrabold text-zinc-950 mt-0.5">
-                Histórico de Disparos na Nuvem
+              <h2 className="text-lg font-semibold text-[#111815] mt-0.5">
+                Registros de disparos WhatsApp
               </h2>
             </div>
 
@@ -3109,7 +3164,7 @@ export function WhatsAppCampaignPanel({
               <button
                 type="button"
                 onClick={exportLogsToCSV}
-                className="btn-swiss min-h-[40px] px-3.5 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase flex items-center gap-2 cursor-pointer"
+                className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Download size={14} /> Exportar CSV
               </button>
@@ -3117,22 +3172,22 @@ export function WhatsAppCampaignPanel({
                 type="button"
                 onClick={fetchLogs}
                 disabled={isLoadingLogs}
-                className="btn-swiss min-h-[40px] px-3.5 py-2 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-xs font-semibold uppercase flex items-center gap-2 cursor-pointer"
+                className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#cdd9d1] text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
-                <RefreshCw size={14} className={isLoadingLogs ? 'animate-spin' : ''} /> Atualizar
+                <RefreshCw size={14} className={isLoadingLogs ? 'animate-spin text-[#0f6b43]' : ''} /> Atualizar
               </button>
             </div>
           </div>
 
           {logsTableMissing && (
-            <div className="bg-amber-50 border border-amber-300 p-4 font-mono text-xs flex flex-col gap-3">
+            <div className="bg-[#fdf6e7] border border-[#f2d9a2] rounded-[14px] p-4 text-xs flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="font-bold text-amber-950 uppercase">
-                  Tabela whatsapp_logs pendente no Supabase
+                <span className="font-semibold text-[#7a4b06]">
+                  ! Tabela whatsapp_logs pendente no Supabase
                 </span>
                 <CopyButton value={LOGS_SQL_SCRIPT} label="Copiar SQL" toastMessage="SQL copiado" compact />
               </div>
-              <pre className="p-3 bg-zinc-950 text-emerald-400 text-[11px] overflow-x-auto max-h-40">
+              <pre className="p-3 rounded-[10px] bg-[#0a3d2a] text-[#7fe0b0] font-mono text-[11px] overflow-x-auto max-h-40">
                 {LOGS_SQL_SCRIPT}
               </pre>
               <div className="flex items-center gap-2 flex-wrap">
@@ -3140,92 +3195,85 @@ export function WhatsAppCampaignPanel({
                   href="https://supabase.com/dashboard/project/ajufeobrlxxtucoqnhym/sql/new"
                   target="_blank"
                   rel="noreferrer"
-                  className="btn-swiss min-h-[38px] px-3.5 py-2 bg-zinc-950 text-[#d9f500] font-bold uppercase text-xs inline-flex items-center gap-1.5"
+                  className="pt-btn min-h-[40px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs inline-flex items-center gap-1.5"
                 >
                   <ExternalLink size={13} /> Abrir SQL Editor
                 </a>
                 <button
                   type="button"
                   onClick={fetchLogs}
-                  className="btn-swiss min-h-[38px] px-3.5 py-2 bg-white border border-zinc-300 text-zinc-800 font-semibold uppercase text-xs cursor-pointer"
+                  className="pt-btn min-h-[40px] px-4 py-2 rounded-[10px] bg-white border border-[#cdd9d1] text-[#2b3a31] font-semibold text-xs cursor-pointer"
                 >
-                  Testar Novamente
+                  Testar novamente
                 </button>
               </div>
             </div>
           )}
 
-          {/* KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-[#fafaf9] border border-zinc-200 p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                Total
-              </span>
-              <span className="block font-mono text-2xl font-extrabold text-zinc-950 mt-1 tabular-nums">
+          {/* KPIs semânticos em <dl> */}
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-3.5">
+              <dt className="text-xs font-medium text-[#5e6e64]">Total registrado</dt>
+              <dd className="font-mono text-2xl font-semibold text-[#111815] mt-1 tabular-nums">
                 {cloudLogs.length}
-              </span>
+              </dd>
             </div>
-            <div className="bg-[#fafaf9] border border-zinc-200 border-t-2 border-t-emerald-600 p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-700">
-                Enviados
-              </span>
-              <span className="block font-mono text-2xl font-extrabold text-emerald-800 mt-1 tabular-nums">
+            <div className="bg-[#f1f8f3] border border-[#b8dec9] rounded-[14px] p-3.5">
+              <dt className="text-xs font-medium text-[#0a3d2a]">✓ Enviados</dt>
+              <dd className="font-mono text-2xl font-semibold text-[#0a3d2a] mt-1 tabular-nums">
                 {cloudLogs.filter((l) => l.status === 'sent').length}
-              </span>
+              </dd>
             </div>
-            <div className="bg-[#fafaf9] border border-zinc-200 border-t-2 border-t-red-600 p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-red-700">
-                Falhas
-              </span>
-              <span className="block font-mono text-2xl font-extrabold text-red-700 mt-1 tabular-nums">
+            <div className="bg-[#fdeeee] border border-[#f3c9c6] rounded-[14px] p-3.5">
+              <dt className="text-xs font-medium text-[#8a1f1d]">✕ Falhas</dt>
+              <dd className="font-mono text-2xl font-semibold text-[#8a1f1d] mt-1 tabular-nums">
                 {cloudLogs.filter((l) => l.status === 'failed').length}
-              </span>
+              </dd>
             </div>
-            <div className="bg-[#fafaf9] border border-zinc-200 border-t-2 border-t-amber-500 p-3.5">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-amber-700">
-                Na Fila
-              </span>
-              <span className="block font-mono text-2xl font-extrabold text-amber-800 mt-1 tabular-nums">
+            <div className="bg-[#fef3ec] border border-[#f5d2be] rounded-[14px] p-3.5">
+              <dt className="text-xs font-medium text-[#8b3b14]">… Na fila</dt>
+              <dd className="font-mono text-2xl font-semibold text-[#8b3b14] mt-1 tabular-nums">
                 {cloudLogs.filter((l) => l.status === 'queued' || l.status === 'typing').length}
-              </span>
+              </dd>
             </div>
-          </div>
+          </dl>
 
-          {/* Filtros */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-[#f5f5f3] border border-zinc-200 p-2.5">
+          {/* Filtros + Chips responsivos edge-to-edge no mobile */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#f6f9f7] border border-[#e1e8e3] rounded-[14px] p-3">
             <div className="flex-1 relative">
               <Search
                 size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
               />
               <input
                 type="text"
                 aria-label="Buscar registros nos logs do Supabase"
-                placeholder="Buscar por telefone, lead ou empresa..."
+                placeholder="Buscar por telefone, contato ou empresa..."
                 value={logsSearch}
                 onChange={(e) => setLogsSearch(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') fetchLogs();
                 }}
-                className="w-full min-h-[38px] pl-9 pr-3 py-1.5 border border-zinc-300 focus:border-zinc-950 font-mono text-xs bg-white focus:outline-none"
+                className="w-full min-h-[42px] pl-10 pr-3 py-1.5 rounded-[10px] border border-[#cdd9d1] focus:border-[#0f6b43] text-[16px] sm:text-xs bg-white text-[#111815] focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="pt-chips">
               {[
                 { id: 'all', label: 'Todos' },
-                { id: 'sent', label: 'Enviados' },
-                { id: 'failed', label: 'Falhas' },
-                { id: 'queued', label: 'Na Fila' },
+                { id: 'sent', label: '✓ Enviados' },
+                { id: 'failed', label: '✕ Falhas' },
+                { id: 'queued', label: '… Na fila' },
               ].map((f) => (
                 <button
                   key={f.id}
                   type="button"
+                  aria-pressed={logsStatusFilter === f.id}
                   onClick={() => setLogsStatusFilter(f.id)}
-                  className={`min-h-[36px] px-3 py-1 font-mono text-[11px] font-semibold uppercase border transition-colors cursor-pointer ${
+                  className={`pt-btn min-h-[38px] px-3.5 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                     logsStatusFilter === f.id
-                      ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                      : 'bg-white text-zinc-600 border-zinc-300 hover:border-zinc-950'
+                      ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                      : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
                   }`}
                 >
                   {f.label}
@@ -3234,82 +3282,116 @@ export function WhatsAppCampaignPanel({
             </div>
           </div>
 
-          {/* Lista de Logs */}
-          <div className="flex flex-col divide-y divide-zinc-200 border border-zinc-200">
-            {isLoadingLogs ? (
-              <div className="py-12 text-center font-mono text-xs text-zinc-500 flex flex-col items-center gap-2">
-                <RefreshCw size={20} className="animate-spin text-zinc-700" />
-                <span>Consultando registros no Supabase...</span>
+          {/* Tabela Responsiva (.pt-tabela-grid transforma em cartões <= 640px) */}
+          {isLoadingLogs ? (
+            <div className="py-12 text-center text-xs text-[#5e6e64] flex flex-col items-center gap-2.5 border border-[#e1e8e3] rounded-[14px]">
+              <RefreshCw size={20} className="animate-spin text-[#0f6b43]" />
+              <span>Consultando histórico de envios na nuvem...</span>
+            </div>
+          ) : cloudLogs.length === 0 ? (
+            <div className="py-12 text-center p-6 flex flex-col items-center gap-2.5 text-[#5e6e64] border border-[#e1e8e3] rounded-[14px]">
+              <div className="w-11 h-11 rounded-[14px] bg-[#f1f8f3] text-[#0f6b43] flex items-center justify-center">
+                <Database size={20} />
               </div>
-            ) : cloudLogs.length === 0 ? (
-              <div className="py-12 text-center font-mono p-6 flex flex-col items-center gap-2 text-zinc-500">
-                <Database size={28} className="text-zinc-400" />
-                <span className="font-bold text-zinc-800 text-xs uppercase">
-                  Nenhum registro encontrado
-                </span>
-                <p className="text-xs max-w-sm font-sans">
-                  Cada disparo realizado na aba Disparador &amp; Fila será gravado automaticamente aqui.
-                </p>
-              </div>
-            ) : (
-              cloudLogs.map((log) => (
-                <div key={log.id} className="p-4 bg-white hover:bg-[#fafaf9] flex flex-col gap-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap font-mono">
-                      {log.status === 'sent' && (
-                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
-                          Enviado
-                        </span>
-                      )}
-                      {log.status === 'failed' && (
-                        <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-300 text-[10px] font-bold uppercase">
-                          Falha
-                        </span>
-                      )}
-                      {log.status === 'queued' && (
-                        <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold uppercase">
-                          Na Fila
-                        </span>
-                      )}
-                      {log.status === 'typing' && (
-                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-400 text-[10px] font-bold uppercase">
-                          Digitando
-                        </span>
-                      )}
+              <span className="font-semibold text-[#111815] text-sm">
+                Nenhum disparo registrado ainda
+              </span>
+              <p className="text-xs max-w-sm leading-relaxed">
+                Cada mensagem enviada em Disparador e fila aparecerá automaticamente aqui com data e status de entrega.
+              </p>
+            </div>
+          ) : (
+            <div className="pt-tabela-wrap sm:border sm:border-[#e1e8e3] sm:rounded-[14px] sm:overflow-hidden">
+              <table className="pt-tabela-grid">
+                <thead>
+                  <tr>
+                    <th scope="col">Contato</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Telefone</th>
+                    <th scope="col">Mensagem</th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cloudLogs.map((log) => {
+                    const logStatus = (
+                      ['sent', 'failed', 'queued', 'typing'].includes(log.status || '')
+                        ? log.status
+                        : 'idle'
+                    ) as LeadStatus;
+                    const visual = getCampaignStatusVisual(logStatus);
+                    const tituloContato = nomeProprio(
+                      log.company || log.lead_name || formatPhoneDisplay(log.phone)
+                    );
 
-                      <span className="font-bold text-xs text-zinc-950 tabular-nums">
-                        {formatPhoneDisplay(log.phone)}
-                      </span>
-                      {log.lead_name && <span className="text-xs text-zinc-600">· {log.lead_name}</span>}
-                      {log.company && (
-                        <span className="text-xs font-sans font-semibold text-zinc-900">
-                          ({log.company})
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <CopyButton value={log.phone} toastMessage="Telefone copiado" compact />
-                      <CopyButton value={log.message} toastMessage="Mensagem copiada" compact />
-                      <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                        {log.created_at ? new Date(log.created_at).toLocaleString('pt-BR') : ''}
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-zinc-700 whitespace-pre-wrap leading-relaxed bg-[#f5f5f3] px-3 py-2 border border-zinc-200">
-                    {log.message}
-                  </p>
-
-                  {log.error_message && (
-                    <div className="text-[11px] font-mono text-red-700 bg-red-50 px-3 py-1.5 border border-red-200">
-                      Erro: {log.error_message}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
+                    return (
+                      <tr key={log.id}>
+                        <td data-rotulo="Contato">
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-[#111815]">{tituloContato}</span>
+                            {log.lead_name && log.company && log.lead_name !== log.company && (
+                              <span className="text-xs text-[#5e6e64] font-normal">
+                                {nomeProprio(log.lead_name)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td data-rotulo="Status">
+                          <span
+                            style={{
+                              backgroundColor: visual.fundo,
+                              color: visual.tinta,
+                              borderColor: visual.borda,
+                            }}
+                            className="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span aria-hidden="true">{visual.icone}</span>
+                            <span>{visual.rotulo}</span>
+                          </span>
+                        </td>
+                        <td data-rotulo="Telefone" className="font-mono text-xs text-[#2b3a31] tabular-nums whitespace-nowrap">
+                          {formatPhoneDisplay(log.phone)}
+                        </td>
+                        <td data-rotulo="Mensagem">
+                          <div className="max-w-xs sm:max-w-md text-left sm:text-left">
+                            <p className="text-xs text-[#2b3a31] line-clamp-2 leading-relaxed">
+                              {log.message}
+                            </p>
+                            {log.error_message && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-[6px] bg-[#fdeeee] border border-[#f3c9c6] text-[11px] font-mono text-[#8a1f1d]">
+                                ✕ {log.error_message}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td data-rotulo="Data" className="font-mono text-[11px] text-[#5e6e64] tabular-nums whitespace-nowrap">
+                          {log.created_at ? (
+                            <time dateTime={log.created_at}>
+                              {new Date(log.created_at).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </time>
+                          ) : (
+                            '–'
+                          )}
+                        </td>
+                        <td data-rotulo="Ações">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            <CopyButton value={log.phone} toastMessage="Telefone copiado" compact />
+                            <CopyButton value={log.message} toastMessage="Mensagem copiada" compact />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

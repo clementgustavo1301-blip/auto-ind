@@ -217,19 +217,19 @@ export function PromoVideoStudio() {
   return (
     <div
       ref={containerRef}
-      className={`bg-zinc-950 border border-zinc-300 flex flex-col overflow-hidden ${
-        isFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : 'w-full'
+      className={`pt-card overflow-hidden flex flex-col ${
+        isFullscreen ? 'fixed inset-0 z-50 h-screen w-screen rounded-none' : 'w-full'
       }`}
     >
       {/* BARRA DE TOPO DO STUDIO MOTION */}
-      <div className="bg-zinc-900 border-b border-zinc-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[#0a3d2a] border-b border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="px-2.5 py-1 bg-[#d9f500] text-zinc-950 font-mono font-bold text-xs uppercase flex items-center gap-1.5">
-            <Film size={14} strokeWidth={2.5} />
-            <span>Motion Studio // 30s</span>
+          <div className="px-3 py-1 rounded-full bg-[#178a5c] text-white font-semibold text-xs flex items-center gap-1.5">
+            <Film size={14} strokeWidth={2.2} />
+            <span>Motion Studio · 30s</span>
           </div>
-          <span className="hidden md:inline-block font-mono text-[11px] text-zinc-400 uppercase tracking-wider">
-            60 FPS · Storyboard Interativo
+          <span className="hidden md:inline-block text-xs text-white/70">
+            60 FPS · Storyboard interativo
           </span>
         </div>
 
@@ -245,10 +245,10 @@ export function PromoVideoStudio() {
               key={s.scene}
               type="button"
               onClick={() => handleJumpToScene(s.start)}
-              className={`min-h-[34px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase border transition-colors cursor-pointer tabular-nums ${
+              className={`pt-btn min-h-[36px] px-3 py-1 rounded-full font-mono text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
                 currentScene === s.scene
-                  ? 'bg-[#25D366] text-zinc-950 border-[#25D366]'
-                  : 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-700 hover:text-white'
+                  ? 'bg-[#7fe0b0] text-[#0a3d2a] border-[#7fe0b0]'
+                  : 'bg-white/10 text-white/85 border-white/15 hover:bg-white/20 hover:text-white'
               }`}
             >
               {s.label}
@@ -797,10 +797,10 @@ export function PromoVideoStudio() {
       </div>
 
       {/* BARRA DE CONTROLES E TIMELINE DE 30 SEGUNDOS */}
-      <div className="bg-white border-t border-zinc-200 p-4 flex flex-col gap-3">
+      <div className="bg-white border-t border-[#e1e8e3] p-4 flex flex-col gap-3">
         {/* Scrubber da Timeline (0s a 30s) com divisores das 4 Cenas */}
         <div
-          className="relative w-full h-3.5 bg-[#f5f5f3] border border-zinc-300 cursor-pointer overflow-hidden"
+          className="relative w-full h-3.5 rounded-full bg-[#eef3f0] border border-[#cdd9d1] cursor-pointer overflow-hidden"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -809,12 +809,12 @@ export function PromoVideoStudio() {
           }}
         >
           <div
-            className="h-full bg-emerald-600 transition-all duration-75"
+            className="h-full bg-gradient-to-r from-[#0f6b43] to-[#34b27b] rounded-full transition-all duration-75"
             style={{ width: `${(currentTime / 30) * 100}%` }}
           />
-          <div className="absolute top-0 bottom-0 left-[23.33%] w-px bg-zinc-400" title="00:07 - Cena 2" />
-          <div className="absolute top-0 bottom-0 left-[50%] w-px bg-zinc-400" title="00:15 - Cena 3" />
-          <div className="absolute top-0 bottom-0 left-[80%] w-px bg-zinc-400" title="00:24 - Cena 4" />
+          <div className="absolute top-0 bottom-0 left-[23.33%] w-px bg-[#b7c9be]" title="00:07 - Cena 2" />
+          <div className="absolute top-0 bottom-0 left-[50%] w-px bg-[#b7c9be]" title="00:15 - Cena 3" />
+          <div className="absolute top-0 bottom-0 left-[80%] w-px bg-[#b7c9be]" title="00:24 - Cena 4" />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -822,16 +822,16 @@ export function PromoVideoStudio() {
             <button
               type="button"
               onClick={handleTogglePlay}
-              className="btn-swiss min-h-[42px] px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+              className="pt-btn min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
             >
               {isPlaying ? <Pause size={14} strokeWidth={2.5} /> : <Play size={14} strokeWidth={2.5} />}
-              <span>{isPlaying ? 'Pausar' : currentTime >= 30 ? 'Reproduzir Novamente' : 'Reproduzir (30s)'}</span>
+              <span>{isPlaying ? 'Pausar' : currentTime >= 30 ? 'Reproduzir novamente' : 'Reproduzir (30s)'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleRestart}
-              className="btn-swiss min-h-[42px] px-3.5 py-2 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
+              className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#cdd9d1] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               title="Reiniciar do segundo 00:00"
             >
               <RotateCcw size={14} strokeWidth={2.2} />
@@ -843,25 +843,25 @@ export function PromoVideoStudio() {
             <button
               type="button"
               onClick={handleToggleMute}
-              className={`btn-swiss min-h-[42px] px-3.5 py-2 font-mono text-xs font-semibold uppercase border flex items-center gap-1.5 cursor-pointer ${
+              className={`pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
                 isMuted
-                  ? 'bg-red-50 text-red-700 border-red-300'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                  ? 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6]'
+                  : 'bg-[#e3f1e8] text-[#0a3d2a] border-[#b8dec9]'
               }`}
-              title="Ativar/Desativar Sound Design"
+              title="Ativar/Desativar feedback sonoro"
             >
               {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-              <span>{isMuted ? 'Mudo' : 'Som Ativo'}</span>
+              <span>{isMuted ? 'Mudo' : 'Som ativo'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              className="btn-swiss min-h-[42px] px-3.5 py-2 bg-white hover:bg-zinc-950 text-zinc-800 hover:text-white border border-zinc-300 hover:border-zinc-950 font-mono text-xs font-semibold uppercase flex items-center gap-1.5 cursor-pointer"
-              title="Modo Tela Cheia"
+              className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-white hover:bg-[#0a3d2a] text-[#2b3a31] hover:text-white border border-[#cdd9d1] hover:border-[#0a3d2a] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              title="Modo tela cheia"
             >
               {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Sair Tela Cheia' : 'Tela Cheia'}</span>
+              <span className="hidden sm:inline">{isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}</span>
             </button>
           </div>
         </div>

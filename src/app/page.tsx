@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
+import { OverviewPanel, PortalTabId } from '@/components/OverviewPanel';
 import { SearchPanel } from '@/components/SearchPanel';
 import { SearchPanelIndustries, IndustrySearchParams } from '@/components/SearchPanelIndustries';
 import { LeadCard } from '@/components/LeadCard';
@@ -13,14 +14,14 @@ import { WhatsAppCampaignPanel } from '@/components/WhatsAppCampaignPanel';
 import { AutomationPanel } from '@/components/AutomationPanel';
 import { QualifiedLeadNotifier } from '@/components/QualifiedLeadNotifier';
 import { Lead, IndustrialLead } from '@/types';
+import { pluralizar } from '@/lib/formatters';
 import {
-  AlertTriangle,
   ArrowUpDown,
   Bot,
-  CheckCircle2,
   Coins,
   Factory,
   Globe,
+  LayoutDashboard,
   LogOut,
   Search,
   Send,
@@ -29,7 +30,6 @@ import {
 import { supabase } from '@/lib/supabase';
 import { getOperatorSession, signOutOperator } from '@/lib/auth';
 
-type MainTabId = 'local' | 'industries' | 'campaign' | 'automation';
 type LocalResultFilter = 'all' | 'no_site' | 'with_ig' | 'with_wa';
 type IndustryResultFilter = 'all' | 'Alto' | 'Médio' | 'Baixo' | 'with_cnpj';
 
@@ -50,16 +50,16 @@ interface GlobalTelemetry {
   loaded: boolean;
 }
 
-const MAIN_TABS: Array<{
-  id: MainTabId;
+const PORTAL_TABS: Array<{
+  id: PortalTabId;
   label: string;
   shortLabel: string;
-  index: string;
 }> = [
-  { id: 'local', label: 'Locais', shortLabel: 'Locais', index: '01' },
-  { id: 'industries', label: 'Indústrias', shortLabel: 'Indústrias', index: '02' },
-  { id: 'campaign', label: 'Campanha WPP', shortLabel: 'Campanha', index: '03' },
-  { id: 'automation', label: 'Piloto Automático IA', shortLabel: 'Robô IA', index: '04' },
+  { id: 'overview', label: 'Visão geral', shortLabel: 'Início' },
+  { id: 'local', label: 'Locais', shortLabel: 'Locais' },
+  { id: 'industries', label: 'Indústrias', shortLabel: 'Indústrias' },
+  { id: 'campaign', label: 'Campanha WPP', shortLabel: 'Campanha' },
+  { id: 'automation', label: 'Piloto Automático IA', shortLabel: 'Robô IA' },
 ];
 
 function getSearchKey(params: SearchRequest) {
@@ -96,13 +96,12 @@ export default function Home() {
 
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [operatorEmail, setOperatorEmail] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<MainTabId>('local');
+  const [activeTab, setActiveTab] = useState<PortalTabId>('overview');
   const [focusQualifiedPhone, setFocusQualifiedPhone] = useState<string | null>(null);
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [industrialLeads, setIndustrialLeads] = useState<IndustrialLead[]>([]);
 
-  // Filtros instantâneos nos resultados extraídos
   const [resultQuery, setResultQuery] = useState('');
   const [localFilter, setLocalFilter] = useState<LocalResultFilter>('all');
   const [industryFilter, setIndustryFilter] = useState<IndustryResultFilter>('all');
@@ -128,7 +127,6 @@ export default function Home() {
     loaded: false,
   });
 
-  // Agrupar leads válidos com WhatsApp de qualquer busca realizada
   const leadsWithWhatsApp = useMemo(() => {
     if (activeTab === 'industries' && industrialLeads.length > 0) {
       return industrialLeads.filter((l) => Boolean(l.whatsapp && l.whatsapp.trim().length > 0));
@@ -136,10 +134,11 @@ export default function Home() {
     if (activeTab === 'local' && leads.length > 0) {
       return leads.filter((l) => Boolean(l.whatsapp && l.whatsapp.trim().length > 0));
     }
-    return [...industrialLeads, ...leads].filter((l) => Boolean(l.whatsapp && l.whatsapp.trim().length > 0));
+    return [...industrialLeads, ...leads].filter((l) =>
+      Boolean(l.whatsapp && l.whatsapp.trim().length > 0)
+    );
   }, [activeTab, industrialLeads, leads]);
 
-  // Telemetria global leve (WhatsApp + Robô IA)
   const fetchGlobalTelemetry = useCallback(async () => {
     try {
       const [waRes, autoRes] = await Promise.allSettled([
@@ -184,7 +183,7 @@ export default function Home() {
         loaded: true,
       });
     } catch {
-      // Silencioso para não interromper operação
+      // silencioso
     }
   }, []);
 
@@ -194,13 +193,11 @@ export default function Home() {
     async function verifySession() {
       const session = await getOperatorSession();
       if (!mounted) return;
-
       if (!session) {
         router.replace('/login');
         return;
       }
-
-      setOperatorEmail(session.user.email || 'OPERADOR');
+      setOperatorEmail(session.user.email || 'Operador');
       setIsCheckingAuth(false);
     }
 
@@ -211,7 +208,7 @@ export default function Home() {
       if (!session) {
         router.replace('/login');
       } else {
-        setOperatorEmail(session.user.email || 'OPERADOR');
+        setOperatorEmail(session.user.email || 'Operador');
         setIsCheckingAuth(false);
       }
     });
@@ -226,9 +223,7 @@ export default function Home() {
     if (isCheckingAuth) return;
     fetchGlobalTelemetry();
     const interval = setInterval(fetchGlobalTelemetry, 18000);
-    const onRefreshTelemetry = () => {
-      fetchGlobalTelemetry();
-    };
+    const onRefreshTelemetry = () => fetchGlobalTelemetry();
     window.addEventListener('leadcore:refresh-telemetry', onRefreshTelemetry);
     return () => {
       clearInterval(interval);
@@ -236,7 +231,6 @@ export default function Home() {
     };
   }, [isCheckingAuth, fetchGlobalTelemetry]);
 
-  // Verifica se o app foi aberto pelo toque na notificação Push (?tab=automation&qualifiedPhone=...)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -244,13 +238,13 @@ export default function Home() {
     const qPhone = params.get('qualifiedPhone');
     if (tabParam === 'automation' || qPhone) {
       setActiveTab('automation');
-      if (qPhone) {
-        setFocusQualifiedPhone(qPhone);
-      }
+      if (qPhone) setFocusQualifiedPhone(qPhone);
     } else if (tabParam === 'campaign' || tabParam === 'whatsapp') {
       setActiveTab('campaign');
     } else if (tabParam === 'industries') {
       setActiveTab('industries');
+    } else if (tabParam === 'local') {
+      setActiveTab('local');
     }
   }, []);
 
@@ -259,7 +253,7 @@ export default function Home() {
     setFocusQualifiedPhone(phone);
   }, []);
 
-  const handleTabChange = (nextTab: MainTabId, scrollTop = false) => {
+  const handleTabChange = (nextTab: PortalTabId, scrollTop = false) => {
     setActiveTab(nextTab);
     setError('');
     setResultQuery('');
@@ -272,11 +266,10 @@ export default function Home() {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
     const delta = e.key === 'ArrowRight' ? 1 : -1;
-    const nextIndex = (currentIndex + delta + MAIN_TABS.length) % MAIN_TABS.length;
-    const nextTab = MAIN_TABS[nextIndex];
+    const nextIndex = (currentIndex + delta + PORTAL_TABS.length) % PORTAL_TABS.length;
+    const nextTab = PORTAL_TABS[nextIndex];
     handleTabChange(nextTab.id);
-    const btn = document.getElementById(`tab-${nextTab.id}`);
-    btn?.focus();
+    document.getElementById(`tab-${nextTab.id}`)?.focus();
   };
 
   const handleLogout = async () => {
@@ -307,9 +300,7 @@ export default function Home() {
       }
 
       const res = await fetch(`/api/leads?${query.toString()}`, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error('Falha ao buscar leads');
-      }
+      if (!res.ok) throw new Error('Não foi possível consultar os contatos agora.');
 
       const data = await res.json();
       const newLeads = data.leads || [];
@@ -323,10 +314,11 @@ export default function Home() {
       }
 
       setCredits(data.credits !== undefined && data.credits !== null ? data.credits : null);
-      setRenewalDate(data.renewalDate !== undefined && data.renewalDate !== null ? data.renewalDate : null);
+      setRenewalDate(
+        data.renewalDate !== undefined && data.renewalDate !== null ? data.renewalDate : null
+      );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Ocorreu um erro ao buscar os leads.';
-      setError(message);
+      setError(err instanceof Error ? err.message : 'Ocorreu um erro ao buscar empresas locais.');
     } finally {
       setIsLoading(false);
     }
@@ -340,7 +332,7 @@ export default function Home() {
     setResultQuery('');
     setIndustryFilter('all');
     setSearchParams({
-      category: params.segments.join(', ') || 'Todos',
+      category: params.segments.join(', ') || 'Todos os segmentos',
       city: params.city || params.state,
       country: params.country,
     });
@@ -364,9 +356,7 @@ export default function Home() {
       }
 
       const res = await fetch(`/api/industries?${query.toString()}`, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error('Falha ao buscar indústrias');
-      }
+      if (!res.ok) throw new Error('Não foi possível consultar as indústrias agora.');
 
       const data = await res.json();
       const newLeads = data.leads || [];
@@ -380,16 +370,16 @@ export default function Home() {
       }
 
       setCredits(data.credits !== undefined && data.credits !== null ? data.credits : null);
-      setRenewalDate(data.renewalDate !== undefined && data.renewalDate !== null ? data.renewalDate : null);
+      setRenewalDate(
+        data.renewalDate !== undefined && data.renewalDate !== null ? data.renewalDate : null
+      );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Ocorreu um erro ao buscar indústrias.';
-      setError(message);
+      setError(err instanceof Error ? err.message : 'Ocorreu um erro ao buscar indústrias.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Resultados filtrados localmente — Aba Locais
   const filteredLocalLeads = useMemo(() => {
     const q = resultQuery.trim().toLowerCase();
     return leads.filter((lead) => {
@@ -406,7 +396,6 @@ export default function Home() {
     });
   }, [leads, localFilter, resultQuery]);
 
-  // Resultados filtrados e ordenados localmente — Aba Indústrias
   const filteredIndustrialLeads = useMemo(() => {
     const q = resultQuery.trim().toLowerCase();
     const list = industrialLeads.filter((lead) => {
@@ -452,29 +441,50 @@ export default function Home() {
     [industrialLeads]
   );
 
-  const renderTabIcon = (id: MainTabId, size = 16) => {
+  const renderTabIcon = (id: PortalTabId, size = 16) => {
     switch (id) {
+      case 'overview':
+        return <LayoutDashboard size={size} strokeWidth={1.9} className="shrink-0" />;
       case 'local':
-        return <Globe size={size} strokeWidth={2.2} className="shrink-0" />;
+        return <Globe size={size} strokeWidth={1.9} className="shrink-0" />;
       case 'industries':
-        return <Factory size={size} strokeWidth={2.2} className="shrink-0" />;
+        return <Factory size={size} strokeWidth={1.9} className="shrink-0" />;
       case 'campaign':
-        return <Send size={size} strokeWidth={2.2} className="shrink-0" />;
+        return <Send size={size} strokeWidth={1.9} className="shrink-0" />;
       case 'automation':
-        return <Bot size={size} strokeWidth={2.2} className="shrink-0" />;
+        return <Bot size={size} strokeWidth={1.9} className="shrink-0" />;
     }
   };
 
   if (isCheckingAuth) {
     return (
-      <div className="min-h-screen bg-[#f5f5f3] text-[#111113] flex flex-col items-center justify-center p-6">
-        <div className="bg-white border border-zinc-200 px-8 py-7 flex flex-col items-center gap-4 max-w-sm w-full">
-          <div className="w-8 h-8 border-2 border-zinc-950 border-t-[#d9f500] animate-spin" />
-          <div className="text-center">
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-zinc-950">
-              LeadCore // Autenticação
-            </p>
-            <p className="text-xs text-zinc-500 mt-1">Verificando sessão do operador...</p>
+      <div className="min-h-screen bg-[#f6f9f7] flex flex-col">
+        <div className="bg-[#0a3d2a] text-white h-12 flex items-center px-6 text-xs font-semibold tracking-wider">
+          PORTAL LEADCORE
+        </div>
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex-1 flex items-center justify-center p-6"
+        >
+          <div className="pt-card p-6 max-w-sm w-full space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="w-4 h-4 rounded-full border-2 border-[#0f6b43] border-t-transparent animate-spin shrink-0" />
+              <span className="text-[13.5px] font-medium text-[#111815]">
+                Verificando sua sessão…
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  style={{ width: `${92 - i * 12}%` }}
+                  className="h-3 rounded-full bg-[#eef3f0] relative overflow-hidden"
+                >
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent animate-portal-shimmer" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -487,132 +497,122 @@ export default function Home() {
     activeTab === 'local' ? filteredLocalLeads.length : filteredIndustrialLeads.length;
 
   return (
-    <div className="min-h-screen bg-[#f5f5f3] text-[#111113] font-sans selection:bg-[#d9f500] selection:text-zinc-950 flex flex-col">
+    <div className="min-h-screen bg-[#f6f9f7] text-[#2b3a31] flex flex-col">
       <QualifiedLeadNotifier onOpenLeadInAutomation={handleOpenQualifiedLead} />
 
-      {/* TOPBAR INDUSTRIAL SUÍÇA COMPACTA & FIXA */}
-      <header className="sticky top-0 z-30 bg-white border-b border-zinc-200">
-        {/* Linha 1: Marca + Telemetria Global + Operador */}
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
-          {/* Identidade Compacta */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => handleTabChange('local', true)}
-              className="flex items-center gap-2.5 text-left cursor-pointer group"
-              title="Voltar ao início"
-            >
-              <span className="w-7 h-7 bg-zinc-950 text-[#d9f500] font-mono text-[11px] font-black tracking-tight flex items-center justify-center shrink-0">
-                LC
-              </span>
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-base font-extrabold tracking-[-0.03em] text-zinc-950">
-                  LeadCore
-                </span>
-                <span className="hidden lg:inline font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-400">
-                  / Extração B2B & IA SDR
-                </span>
-              </div>
-            </button>
-          </div>
+      {/* 1. BARRA INSTITUCIONAL ESCURA NO TOPO (#0a3d2a — Brand 900) */}
+      <div className="bg-[#0a3d2a] text-white">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => handleTabChange('overview', true)}
+            className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+          >
+            <span className="w-6 h-6 rounded-[7px] bg-[#178a5c] text-white font-heading text-[11px] font-bold flex items-center justify-center shrink-0">
+              LC
+            </span>
+            <span className="text-[12.5px] font-semibold tracking-[0.06em] uppercase text-white shrink-0">
+              Portal LeadCore
+            </span>
+            <span className="hidden md:inline text-[12px] text-[#7fe0b0]/85 truncate">
+              · Prospecção B2B &amp; Inteligência SDR
+            </span>
+          </button>
 
-          {/* Telemetria Global + Sessão */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Status WhatsApp */}
-            <button
-              type="button"
-              onClick={() => handleTabChange('campaign')}
-              title="Ir para Campanha WhatsApp & Conexão"
-              className={`btn-swiss min-h-[34px] px-2.5 py-1 border font-mono text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer tabular-nums ${
-                telemetry.waConnected
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:border-emerald-500'
-                  : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:border-zinc-900'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 shrink-0 ${
-                  telemetry.waConnected ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
-              <span className="hidden sm:inline">
-                {telemetry.waConnected ? 'WPP Online' : 'WPP Offline'}
-              </span>
-              <span className="sm:hidden">WPP</span>
-              {telemetry.loaded && (
-                <span className="text-[10px] text-zinc-500 border-l border-zinc-300 pl-1.5 hidden md:inline">
-                  {telemetry.waSentToday}/{telemetry.waDailyLimit}
-                </span>
-              )}
-            </button>
-
-            {/* Status Piloto Automático IA */}
-            <button
-              type="button"
-              onClick={() => handleTabChange('automation')}
-              title="Ir para Piloto Automático & IA SDR"
-              className={`btn-swiss min-h-[34px] px-2.5 py-1 border font-mono text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer tabular-nums ${
-                telemetry.botActive
-                  ? 'bg-zinc-950 border-zinc-950 text-[#d9f500] hover:bg-zinc-800'
-                  : 'bg-zinc-50 border-zinc-200 text-zinc-600 hover:border-zinc-900'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 shrink-0 ${
-                  telemetry.botActive ? 'bg-[#25d366] animate-pulse' : 'bg-zinc-400'
-                }`}
-              />
-              <span className="hidden sm:inline">
-                {telemetry.botActive ? 'Robô IA Ativo' : 'Robô Pausado'}
-              </span>
-              <span className="sm:hidden">IA</span>
-              {telemetry.qualifiedCount > 0 && (
-                <span className="bg-amber-500 text-zinc-950 px-1 py-0.2 text-[10px] font-black leading-none">
-                  {telemetry.qualifiedCount}
-                </span>
-              )}
-            </button>
-
-            {/* E-mail Operador */}
+          <div className="flex items-center gap-2 shrink-0">
             {operatorEmail && (
               <span
                 title={operatorEmail}
-                className="hidden xl:inline-flex items-center min-h-[34px] px-2.5 bg-[#f5f5f3] border border-zinc-200 font-mono text-[11px] text-zinc-600 truncate max-w-[180px]"
+                className="hidden sm:inline-block text-[12px] text-white/80 truncate max-w-[200px]"
               >
                 {operatorEmail}
               </span>
             )}
-
-            {/* Sair */}
             <button
               type="button"
               onClick={handleLogout}
-              title="Encerrar sessão"
-              aria-label="Encerrar sessão"
-              className="btn-swiss min-h-[34px] px-2.5 py-1 bg-white hover:bg-zinc-950 hover:text-white text-zinc-700 border border-zinc-200 hover:border-zinc-950 font-mono text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+              aria-label="Sair do portal"
+              className="pt-btn min-h-[32px] px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <LogOut size={13} strokeWidth={2.2} />
-              <span className="hidden sm:inline">Sair</span>
+              <LogOut size={13} strokeWidth={2} />
+              <span>Sair</span>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Linha 2: 4 Abas Principais Diretas (Desktop & Tablet) */}
-        <div className="hidden md:block border-t border-zinc-200 bg-white">
+      {/* 2. CABEÇALHO CONTEXTUAL + 5 ABAS PRINCIPAIS */}
+      <header className="sticky top-0 z-30 bg-white border-b border-[#e1e8e3]">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+          {/* Faixa Contextual (Status WhatsApp & Robô com codificação tripla) */}
+          <div className="py-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[15px] sm:text-[16px] font-semibold text-[#111815] font-heading truncate">
+                Central de Prospecção
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleTabChange('campaign')}
+                className={`pt-btn min-h-[32px] px-3 py-1 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                  telemetry.waConnected
+                    ? 'bg-[#e3f1e8] border-[#b8dec9] text-[#0a3d2a]'
+                    : 'bg-[#fdf6e7] border-[#f2d9a2] text-[#7a4b06]'
+                }`}
+              >
+                <span aria-hidden="true" className="font-bold text-[11px]">
+                  {telemetry.waConnected ? '✓' : '!'}
+                </span>
+                <span>{telemetry.waConnected ? 'WhatsApp em dia' : 'WhatsApp offline'}</span>
+                {telemetry.loaded && (
+                  <span className="opacity-75">
+                    · {telemetry.waSentToday}/{telemetry.waDailyLimit}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTabChange('automation')}
+                className={`pt-btn min-h-[32px] px-3 py-1 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                  telemetry.botActive
+                    ? 'bg-[#e3f1e8] border-[#b8dec9] text-[#0a3d2a]'
+                    : 'bg-[#eef3f0] border-[#d8e1dc] text-[#4f5d55]'
+                }`}
+              >
+                <span aria-hidden="true" className="font-bold text-[11px]">
+                  {telemetry.botActive ? '✓' : '–'}
+                </span>
+                <span>{telemetry.botActive ? 'Robô IA ativo' : 'Robô pausado'}</span>
+                {telemetry.qualifiedCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#0c4f36] text-white text-[10.5px] font-semibold leading-tight">
+                    {telemetry.qualifiedCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* 5 Abas Horizontais no Desktop (> 640px) */}
           <div
             role="tablist"
-            aria-label="Módulos principais do LeadCore"
-            className="max-w-7xl mx-auto px-6 lg:px-8 flex items-center gap-1"
+            aria-label="Seções do portal"
+            className="hidden sm:flex items-center gap-1 -mb-px overflow-x-auto"
           >
-            {MAIN_TABS.map((tab, idx) => {
+            {PORTAL_TABS.map((tab, idx) => {
               const isActive = activeTab === tab.id;
-              const badgeValue =
+              const badgeCount =
                 tab.id === 'local'
                   ? leads.length
                   : tab.id === 'industries'
                   ? industrialLeads.length
                   : tab.id === 'campaign'
                   ? leadsWithWhatsApp.length
-                  : telemetry.qualifiedCount;
+                  : tab.id === 'automation'
+                  ? telemetry.qualifiedCount
+                  : 0;
 
               return (
                 <button
@@ -625,48 +625,35 @@ export default function Home() {
                   type="button"
                   onClick={() => handleTabChange(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  className={`relative min-h-[46px] px-4 py-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
+                  className={`relative min-h-[44px] px-3.5 py-2.5 inline-flex items-center gap-2 text-[13.5px] transition-colors cursor-pointer shrink-0 ${
                     isActive
-                      ? 'text-zinc-950 font-bold'
-                      : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'
+                      ? 'text-[#0c4f36] font-semibold'
+                      : 'text-[#5e6e64] font-medium hover:text-[#111815] hover:bg-[#f6f9f7]'
                   }`}
                 >
-                  <span className="font-mono text-[10px] text-zinc-400">{tab.index}</span>
                   {renderTabIcon(tab.id, 15)}
                   <span>{tab.label}</span>
-
-                  {tab.id === 'automation' && telemetry.botActive && (
+                  {badgeCount > 0 && (
                     <span
-                      className="w-1.5 h-1.5 bg-emerald-500 animate-pulse"
-                      title="Piloto automático ligado"
-                    />
-                  )}
-
-                  {badgeValue > 0 && (
-                    <span
-                      className={`font-mono text-[10px] font-bold px-1.5 py-0.5 leading-none tabular-nums ${
-                        tab.id === 'campaign'
-                          ? 'bg-emerald-600 text-white'
-                          : tab.id === 'automation'
-                          ? 'bg-amber-500 text-zinc-950'
-                          : isActive
-                          ? 'bg-zinc-950 text-[#d9f500]'
-                          : 'bg-zinc-100 text-zinc-700 border border-zinc-200'
+                      className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold leading-none tabular-nums ${
+                        isActive
+                          ? 'bg-[#0c4f36] text-white'
+                          : 'bg-[#eef3f0] text-[#2b3a31]'
                       }`}
                     >
-                      {badgeValue}
+                      {badgeCount}
                     </span>
                   )}
 
                   {isActive && (
-                    <motion.div
-                      layoutId="swiss-main-tab-indicator"
+                    <motion.span
+                      layoutId="portal-active-tab-line"
                       transition={
                         prefersReducedMotion
                           ? { duration: 0 }
                           : { type: 'spring', stiffness: 520, damping: 38 }
                       }
-                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-950"
+                      className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#0c4f36] rounded-t-full"
                     />
                   )}
                 </button>
@@ -676,12 +663,25 @@ export default function Home() {
         </div>
       </header>
 
-      {/* CONTEÚDO PRINCIPAL */}
+      {/* 3. CONTEÚDO PRINCIPAL (max-width: 1280px, padding 24px desktop / 14px + safe-area mobile) */}
       <main
         id="main-content"
-        className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 pb-24 md:py-7 flex flex-col gap-6"
+        className="flex-1 max-w-[1280px] w-full mx-auto px-[14px] sm:px-6 pt-5 pb-[92px] sm:pb-12 flex flex-col gap-5"
       >
-        {/* ABA 03: CAMPANHA WHATSAPP */}
+        {/* ABA 1: VISÃO GERAL */}
+        {activeTab === 'overview' && (
+          <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+            <OverviewPanel
+              extractedLocalCount={leads.length}
+              extractedIndustryCount={industrialLeads.length}
+              extractedWithWhatsAppCount={leadsWithWhatsApp.length}
+              onNavigateTab={(tab) => handleTabChange(tab, true)}
+              onOpenQualifiedLead={handleOpenQualifiedLead}
+            />
+          </div>
+        )}
+
+        {/* ABA 4: CAMPANHA WHATSAPP */}
         {activeTab === 'campaign' && (
           <div id="panel-campaign" role="tabpanel" aria-labelledby="tab-campaign">
             <WhatsAppCampaignPanel
@@ -692,7 +692,7 @@ export default function Home() {
           </div>
         )}
 
-        {/* ABA 04: PILOTO AUTOMÁTICO & IA SDR */}
+        {/* ABA 5: PILOTO AUTOMÁTICO & IA SDR */}
         {activeTab === 'automation' && (
           <div id="panel-automation" role="tabpanel" aria-labelledby="tab-automation">
             <AutomationPanel
@@ -702,45 +702,44 @@ export default function Home() {
           </div>
         )}
 
-        {/* ABAS 01 & 02: PROSPECÇÃO LOCAL E INDUSTRIAL */}
+        {/* ABAS 2 E 3: LOCAIS E INDÚSTRIAS */}
         {(activeTab === 'local' || activeTab === 'industries') && (
           <div
             id={`panel-${activeTab}`}
             role="tabpanel"
             aria-labelledby={`tab-${activeTab}`}
-            className="flex flex-col gap-6"
+            className="flex flex-col gap-5"
           >
-            {/* Cabeçalho Técnico Compacto da Aba */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-zinc-200 pb-4">
+            {/* Cabeçalho de Seção */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-zinc-500">
-                  <span className="w-2 h-2 bg-[#d9f500] border border-zinc-900" />
-                  <span>
-                    {activeTab === 'local'
-                      ? '01 // Prospecção Local & Negócios'
-                      : '02 // Inteligência Industrial B2B'}
-                  </span>
-                </div>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-[-0.025em] text-zinc-950 mt-1">
+                <h1 className="text-[19px] sm:text-[22px] font-semibold text-[#111815] leading-tight">
                   {activeTab === 'local'
-                    ? 'Extração de Empresas Locais'
-                    : 'Prospecção de Indústrias & Receita Federal'}
+                    ? 'Empresas Locais'
+                    : 'Indústrias & Inteligência B2B'}
                 </h1>
+                <p className="text-[13px] text-[#5e6e64] mt-0.5">
+                  {activeTab === 'local'
+                    ? 'Encontre empresas com WhatsApp validado por segmento e cidade.'
+                    : 'Mapeie indústrias com potencial de consumo e dados da Receita Federal.'}
+                </p>
               </div>
 
               {credits !== null && (
-                <div className="inline-flex items-center gap-2 self-start sm:self-auto bg-white border border-zinc-200 px-3 py-1.5 font-mono text-xs tabular-nums">
-                  <Coins size={14} className="text-amber-600 shrink-0" />
-                  <span className="font-bold text-zinc-950">{credits} créditos</span>
+                <div className="inline-flex items-center gap-2 self-start sm:self-auto bg-white border border-[#e1e8e3] rounded-full px-3.5 py-1.5 text-[12px] text-[#2b3a31] tabular-nums shadow-xs">
+                  <Coins size={14} className="text-[#f0b040] shrink-0" />
+                  <span className="font-semibold text-[#111815]">
+                    {pluralizar(credits, 'crédito')}
+                  </span>
                   {renewalDate && (
-                    <span className="text-zinc-500 text-[11px]">· renova {renewalDate}</span>
+                    <span className="text-[#5e6e64]">· renova em {renewalDate}</span>
                   )}
                 </div>
               )}
             </div>
 
             {/* Painel de Busca */}
-            <section className="w-full">
+            <section>
               {activeTab === 'local' ? (
                 <SearchPanel onSearch={handleSearch} isLoading={isLoading} />
               ) : (
@@ -748,24 +747,27 @@ export default function Home() {
               )}
             </section>
 
-            {/* Estado de Erro */}
+            {/* ErroBox (padrão seção 5.6: fundo #fdeceb, borda #f3c9c6, role="alert") */}
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-3 p-4 bg-red-50 border border-red-300 border-l-4 border-l-red-600"
+                className="rounded-[12px] bg-[#fdeceb] border border-[#f3c9c6] p-4 flex items-start gap-3 text-[#8a1f1d]"
               >
-                <AlertTriangle className="text-red-600 shrink-0 w-5 h-5 mt-0.5" strokeWidth={2.2} />
+                <span
+                  aria-hidden="true"
+                  className="w-6 h-6 rounded-full bg-[#cf4a48] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+                >
+                  ✕
+                </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-red-800 font-bold text-xs uppercase tracking-wider">
-                    Erro na consulta
-                  </h2>
-                  <p className="font-mono text-xs text-red-900 mt-1 break-words">{error}</p>
+                  <p className="text-[13.5px] font-semibold">Não foi possível concluir a busca</p>
+                  <p className="text-[12.5px] opacity-90 mt-0.5 break-words">{error}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setError('')}
-                  aria-label="Fechar erro"
-                  className="text-red-500 hover:text-red-800 p-1 cursor-pointer"
+                  aria-label="Fechar aviso de erro"
+                  className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -774,25 +776,23 @@ export default function Home() {
 
             {/* Seção de Resultados */}
             {hasSearchedCurrent && !error && (
-              <section className="flex flex-col gap-4 w-full">
-                {/* Barra de Resumo, Ações & Filtros Rápidos */}
-                <div className="bg-white border border-zinc-200 p-4 flex flex-col gap-3.5">
+              <section className="flex flex-col gap-4">
+                <div className="pt-card p-4 sm:p-5 flex flex-col gap-3.5">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-950">
-                        Resultados Extraídos
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h2 className="text-[15.5px] font-semibold text-[#111815]">
+                        Empresas encontradas
                       </h2>
-                      <span className="font-mono text-xs font-bold bg-zinc-950 text-[#d9f500] px-2.5 py-1 tabular-nums">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] text-[12px] font-semibold tabular-nums">
                         {visibleCurrentResults}
                         {visibleCurrentResults !== totalCurrentResults
-                          ? ` / ${totalCurrentResults}`
+                          ? ` de ${totalCurrentResults}`
                           : ''}{' '}
-                        {totalCurrentResults === 1 ? 'registro' : 'registros'}
+                        {totalCurrentResults === 1 ? 'empresa' : 'empresas'}
                       </span>
                       {totalCurrentResults > 0 && (
-                        <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1 font-mono text-[11px] font-semibold">
-                          <CheckCircle2 size={13} className="shrink-0" />
-                          100% WhatsApp / Celular
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#f1f8f3] border border-[#d6eadc] text-[#0f6b43] text-[12px] font-medium">
+                          <span aria-hidden="true">✓</span> WhatsApp verificado
                         </span>
                       )}
                     </div>
@@ -804,18 +804,18 @@ export default function Home() {
                             <button
                               type="button"
                               onClick={() => handleTabChange('campaign', true)}
-                              className="btn-swiss flex-1 sm:flex-initial min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                              className="pt-btn flex-1 sm:flex-initial min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                             >
-                              <Send size={14} strokeWidth={2.4} />
+                              <Send size={14} />
                               <span>Campanha ({leadsWithWhatsApp.length})</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleTabChange('automation', true)}
-                              className="btn-swiss flex-1 sm:flex-initial min-h-[42px] px-4 py-2 bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 border border-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                              className="pt-btn flex-1 sm:flex-initial min-h-[42px] px-4 py-2 rounded-[10px] bg-[#f1f8f3] hover:bg-[#e3f1e8] text-[#0a3d2a] border border-[#c9e1d1] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                             >
-                              <Bot size={14} strokeWidth={2.4} />
-                              <span>Robô IA</span>
+                              <Bot size={14} />
+                              <span>Enviar p/ Robô IA</span>
                             </button>
                           </>
                         )}
@@ -831,13 +831,13 @@ export default function Home() {
                     )}
                   </div>
 
-                  {/* Busca e Filtros Instantâneos sobre os Resultados */}
+                  {/* Busca + Chips de Filtro em Pílula (pt-chips) */}
                   {totalCurrentResults > 0 && (
-                    <div className="pt-3 border-t border-zinc-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                      <div className="relative flex-1 max-w-md">
+                    <div className="pt-3 border-t border-[#e1e8e3] flex flex-col gap-3">
+                      <div className="relative max-w-md w-full">
                         <Search
                           size={15}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5e6e64] pointer-events-none"
                         />
                         <input
                           type="text"
@@ -846,17 +846,17 @@ export default function Home() {
                           aria-label="Filtrar resultados extraídos"
                           placeholder={
                             activeTab === 'local'
-                              ? 'Filtrar por empresa, nicho, cidade ou telefone...'
-                              : 'Filtrar por indústria, razão social, CNPJ ou cidade...'
+                              ? 'Buscar por empresa, segmento, cidade ou WhatsApp…'
+                              : 'Buscar por indústria, razão social, CNPJ ou cidade…'
                           }
-                          className="w-full min-h-[40px] pl-9 pr-8 py-2 bg-[#f5f5f3] border border-zinc-200 focus:border-zinc-950 focus:bg-white text-xs text-zinc-950 placeholder:text-zinc-400 focus:outline-none transition-colors"
+                          className="w-full min-h-[40px] pl-9 pr-8 py-2 rounded-[8px] bg-[#f6f9f7] border border-[#e1e8e3] focus:border-[#1e9e63] focus:bg-white text-[13.5px] text-[#111815] placeholder:text-[#5e6e64] outline-none transition-colors"
                         />
                         {resultQuery && (
                           <button
                             type="button"
                             onClick={() => setResultQuery('')}
-                            aria-label="Limpar filtro de busca"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                            aria-label="Limpar busca"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5e6e64] hover:text-[#111815] cursor-pointer"
                           >
                             <X size={14} />
                           </button>
@@ -864,78 +864,79 @@ export default function Home() {
                       </div>
 
                       {activeTab === 'local' ? (
-                        <div className="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
+                        <div role="group" aria-label="Filtros de empresas locais" className="pt-chips">
                           {(
                             [
                               { id: 'all', label: 'Todos', count: leads.length },
-                              { id: 'no_site', label: 'Sem Site', count: localCounts.noSite },
+                              { id: 'no_site', label: 'Sem site', count: localCounts.noSite },
                               { id: 'with_ig', label: 'Com Instagram', count: localCounts.withIg },
                               { id: 'with_wa', label: 'Com WhatsApp', count: localCounts.withWa },
                             ] as const
-                          ).map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={() => setLocalFilter(f.id)}
-                              className={`min-h-[34px] px-2.5 py-1 border font-semibold uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                                localFilter === f.id
-                                  ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                                  : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
-                              }`}
-                            >
-                              <span>{f.label}</span>
-                              <span
-                                className={`text-[10px] ${
-                                  localFilter === f.id ? 'text-zinc-300' : 'text-zinc-400'
+                          ).map((f) => {
+                            const pressed = localFilter === f.id;
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                aria-pressed={pressed}
+                                onClick={() => setLocalFilter(f.id)}
+                                className={`min-h-[34px] px-3 py-1 rounded-full text-[12.5px] font-medium border transition-colors inline-flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                                  pressed
+                                    ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                                    : 'bg-white text-[#2b3a31] border-[#e1e8e3] hover:bg-[#f1f8f3] hover:border-[#b8dec9]'
                                 }`}
                               >
-                                {f.count}
-                              </span>
-                            </button>
-                          ))}
+                                <span>{f.label}</span>
+                                <span className={pressed ? 'text-[#7fe0b0]' : 'text-[#5e6e64]'}>
+                                  {f.count}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
+                        <div role="group" aria-label="Filtros de indústrias" className="pt-chips">
                           {(
                             [
-                              { id: 'all', label: 'Todos', count: industrialLeads.length },
-                              { id: 'Alto', label: 'Alto', count: industryCounts.alto },
+                              { id: 'all', label: 'Todas', count: industrialLeads.length },
+                              { id: 'Alto', label: 'Alto potencial', count: industryCounts.alto },
                               { id: 'Médio', label: 'Médio', count: industryCounts.medio },
                               { id: 'Baixo', label: 'Baixo', count: industryCounts.baixo },
                               { id: 'with_cnpj', label: 'Com CNPJ', count: industryCounts.cnpj },
                             ] as const
-                          ).map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={() => setIndustryFilter(f.id)}
-                              className={`min-h-[34px] px-2.5 py-1 border font-semibold uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
-                                industryFilter === f.id
-                                  ? 'bg-zinc-950 text-[#d9f500] border-zinc-950'
-                                  : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
-                              }`}
-                            >
-                              <span>{f.label}</span>
-                              <span
-                                className={`text-[10px] ${
-                                  industryFilter === f.id ? 'text-zinc-300' : 'text-zinc-400'
+                          ).map((f) => {
+                            const pressed = industryFilter === f.id;
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                aria-pressed={pressed}
+                                onClick={() => setIndustryFilter(f.id)}
+                                className={`min-h-[34px] px-3 py-1 rounded-full text-[12.5px] font-medium border transition-colors inline-flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                                  pressed
+                                    ? 'bg-[#0c4f36] text-white border-[#0c4f36]'
+                                    : 'bg-white text-[#2b3a31] border-[#e1e8e3] hover:bg-[#f1f8f3] hover:border-[#b8dec9]'
                                 }`}
                               >
-                                {f.count}
-                              </span>
-                            </button>
-                          ))}
+                                <span>{f.label}</span>
+                                <span className={pressed ? 'text-[#7fe0b0]' : 'text-[#5e6e64]'}>
+                                  {f.count}
+                                </span>
+                              </button>
+                            );
+                          })}
 
                           <button
                             type="button"
                             onClick={() =>
                               setIndustrySort((prev) => (prev === 'score' ? 'name' : 'score'))
                             }
-                            className="min-h-[34px] px-2.5 py-1 border border-zinc-200 bg-[#f5f5f3] hover:border-zinc-900 text-zinc-700 font-semibold uppercase flex items-center gap-1 cursor-pointer"
-                            title="Alternar ordenação"
+                            className="min-h-[34px] px-3 py-1 rounded-full bg-[#f6f9f7] border border-[#e1e8e3] hover:border-[#0f6b43] text-[12.5px] font-medium text-[#2b3a31] inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <ArrowUpDown size={12} />
-                            <span>{industrySort === 'score' ? 'Score ↓' : 'Nome A-Z'}</span>
+                            <ArrowUpDown size={13} />
+                            <span>
+                              Ordenar: {industrySort === 'score' ? 'Maior score' : 'Nome A–Z'}
+                            </span>
                           </button>
                         </div>
                       )}
@@ -943,30 +944,28 @@ export default function Home() {
                   )}
                 </div>
 
-                {/* Skeletons / Cards / Empty State */}
+                {/* Skeletons Carregando (largura decrescente 92 - i * 9%) / Cards / Estado vazio */}
                 {isLoading ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {[...Array(6)].map((_, i) => (
-                      <div
-                        key={i}
-                        className="bg-white border border-zinc-200 p-5 flex flex-col gap-4 relative overflow-hidden"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-zinc-100/80 to-transparent animate-swiss-shimmer pointer-events-none" />
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-2 flex-1">
-                            <div className="h-5 w-3/4 bg-zinc-200" />
-                            <div className="h-4 w-1/3 bg-zinc-100" />
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    {[0, 1, 2, 3].map((cardIdx) => (
+                      <div key={cardIdx} className="pt-card p-5 space-y-3">
+                        <div className="flex items-center gap-2.5 text-[12.5px] text-[#5e6e64]">
+                          <span className="w-4 h-4 rounded-full border-2 border-[#0f6b43] border-t-transparent animate-spin shrink-0" />
+                          <span>Buscando contatos validados…</span>
+                        </div>
+                        {[0, 1, 2, 3].map((i) => (
+                          <div
+                            key={i}
+                            style={{ width: `${92 - i * 9}%` }}
+                            className="h-3.5 rounded-full bg-[#eef3f0] relative overflow-hidden"
+                          >
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/80 to-transparent animate-portal-shimmer" />
                           </div>
-                          <div className="h-7 w-9 bg-zinc-100" />
-                        </div>
-                        <div className="space-y-2">
-                          <div className="h-4 w-1/2 bg-zinc-100" />
-                          <div className="h-4 w-2/3 bg-zinc-100" />
-                        </div>
-                        <div className="pt-3 border-t border-zinc-100 flex gap-2">
-                          <div className="h-10 flex-1 bg-zinc-200" />
-                          <div className="h-10 w-24 bg-zinc-100" />
-                        </div>
+                        ))}
                       </div>
                     ))}
                   </div>
@@ -981,20 +980,18 @@ export default function Home() {
                         ))}
                   </div>
                 ) : (
-                  <div className="bg-white border border-dashed border-zinc-300 p-10 sm:p-14 text-center flex flex-col items-center gap-3">
-                    <p className="text-base sm:text-lg font-bold text-zinc-950">
+                  <div className="pt-card p-10 text-center flex flex-col items-center gap-2.5">
+                    <p className="text-[15.5px] font-semibold text-[#111815]">
                       {totalCurrentResults > 0
-                        ? 'Nenhum resultado corresponde ao filtro aplicado'
+                        ? 'Nenhuma empresa encontrada com estes filtros.'
                         : hasExhaustedResults
-                        ? 'Todos os leads desta busca já foram exibidos'
-                        : 'Nenhum registro encontrado'}
+                        ? 'Todas as empresas desta busca já foram exibidas.'
+                        : 'Nenhuma empresa encontrada nesta região.'}
                     </p>
-                    <p className="text-xs font-mono text-zinc-500 max-w-md">
+                    <p className="text-[13px] text-[#5e6e64] max-w-md">
                       {totalCurrentResults > 0
-                        ? 'Limpe o campo de pesquisa ou selecione "Todos" para visualizar os registros extraídos.'
-                        : hasExhaustedResults
-                        ? 'Altere os parâmetros de busca ou cidade para minerar novas empresas.'
-                        : '0 correspondências encontradas. Tente ampliar a localização ou ajustar o segmento.'}
+                        ? 'Limpe o campo de busca ou selecione "Todos" para ver a lista completa.'
+                        : 'Tente ampliar a cidade ou escolher outro segmento para descobrir novos contatos.'}
                     </p>
                     {totalCurrentResults > 0 && (
                       <button
@@ -1004,9 +1001,9 @@ export default function Home() {
                           setLocalFilter('all');
                           setIndustryFilter('all');
                         }}
-                        className="btn-swiss mt-1 min-h-[40px] px-4 py-2 bg-zinc-950 text-[#d9f500] font-mono text-xs font-bold uppercase tracking-wider cursor-pointer"
+                        className="pt-btn mt-1 min-h-[40px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-[13px] font-semibold cursor-pointer"
                       >
-                        Limpar Filtros
+                        Mostrar todas as empresas
                       </button>
                     )}
                   </div>
@@ -1017,53 +1014,44 @@ export default function Home() {
         )}
       </main>
 
-      {/* BARRA DE NAVEGAÇÃO INFERIOR FIXA PARA MOBILE (4 ABAS DIRETAS) */}
+      {/* 4. BOTTOM NAVIGATION BAR MOBILE (<= 640px, padrão app nativo da pág. 6 & 7) */}
       <nav
-        aria-label="Navegação Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-zinc-200 pb-safe shadow-[0_-4px_16px_rgba(17,17,19,0.06)]"
+        aria-label="Navegação principal mobile"
+        className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#e1e8e3] pb-safe"
+        style={{ boxShadow: 'var(--shadow-bottom-bar)' }}
       >
-        <div className="grid grid-cols-4 h-[62px]">
-          {MAIN_TABS.map((tab) => {
+        <div role="tablist" className="grid grid-cols-5">
+          {PORTAL_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
-            const badgeValue =
+            const badgeCount =
               tab.id === 'campaign'
                 ? leadsWithWhatsApp.length
                 : tab.id === 'automation'
                 ? telemetry.qualifiedCount
-                : tab.id === 'local'
-                ? leads.length
-                : industrialLeads.length;
+                : 0;
 
             return (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => handleTabChange(tab.id, true)}
-                className={`relative flex flex-col items-center justify-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                  isActive ? 'text-zinc-950 bg-[#f5f5f3]' : 'text-zinc-500 active:bg-zinc-50'
+                className={`relative min-h-[58px] px-1 py-1.5 flex flex-col items-center justify-center gap-1 text-[11px] font-medium border-t-[3px] transition-colors cursor-pointer ${
+                  isActive
+                    ? 'border-t-[#0f6b43] text-[#0c4f36] font-semibold bg-[#f1f8f3]/60'
+                    : 'border-t-transparent text-[#5e6e64]'
                 }`}
               >
-                {isActive && <span className="absolute top-0 inset-x-0 h-[2px] bg-zinc-950" />}
-                <div className="relative flex items-center justify-center">
-                  {renderTabIcon(tab.id, 19)}
-                  {badgeValue > 0 && (
-                    <span
-                      className={`absolute -top-1.5 -right-3.5 px-1 py-0.2 text-[9px] font-mono font-black leading-none tabular-nums ${
-                        tab.id === 'campaign'
-                          ? 'bg-emerald-600 text-white'
-                          : tab.id === 'automation'
-                          ? 'bg-amber-500 text-zinc-950'
-                          : 'bg-zinc-950 text-[#d9f500]'
-                      }`}
-                    >
-                      {badgeValue}
+                <span className="relative inline-flex items-center justify-center">
+                  {renderTabIcon(tab.id, 18)}
+                  {badgeCount > 0 && (
+                    <span className="absolute -top-1.5 -right-3 px-1.5 py-0.2 rounded-full bg-[#0f6b43] text-white text-[9.5px] font-semibold leading-tight tabular-nums">
+                      {badgeCount}
                     </span>
                   )}
-                  {tab.id === 'automation' && telemetry.botActive && badgeValue === 0 && (
-                    <span className="absolute -top-0.5 -right-1.5 w-2 h-2 bg-emerald-500 animate-pulse" />
-                  )}
-                </div>
-                <span className="truncate max-w-full px-1">{tab.shortLabel}</span>
+                </span>
+                <span className="truncate max-w-full">{tab.shortLabel}</span>
               </button>
             );
           })}

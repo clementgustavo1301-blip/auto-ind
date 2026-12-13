@@ -3,8 +3,10 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { IndustrialLead } from '@/types';
 import { formatPhoneDisplay } from '@/lib/phone';
+import { nomeProprio } from '@/lib/formatters';
 import { CopyButton } from '@/components/ui/CopyButton';
-import { Activity, ArrowUpRight, Building2, Globe, MapPin, MessageCircle } from 'lucide-react';
+import { AnelProgresso } from '@/components/charts/PortalCharts';
+import { ArrowUpRight, Building2, Globe, MapPin, MessageCircle } from 'lucide-react';
 
 interface IndustrialLeadCardProps {
   lead: IndustrialLead;
@@ -13,33 +15,40 @@ interface IndustrialLeadCardProps {
 
 export function IndustrialLeadCard({ lead, index }: IndustrialLeadCardProps) {
   const prefersReducedMotion = useReducedMotion();
+  const displayName = nomeProprio(lead.name);
+  const displayRazao = lead.razaoSocial ? nomeProprio(lead.razaoSocial) : null;
+  const displayCity = nomeProprio(lead.city);
 
-  const getPotentialStyle = (potential: string) => {
+  const getPotentialVisual = (potential: string) => {
     switch (potential) {
       case 'Alto':
         return {
-          badge: 'bg-emerald-50 text-emerald-800 border-emerald-400',
-          bar: 'bg-emerald-600',
+          icone: '✓',
+          badge: 'bg-[#e3f1e8] text-[#0a3d2a] border-[#b8dec9]',
+          ring: '#34b27b',
         };
       case 'Médio':
         return {
-          badge: 'bg-amber-50 text-amber-800 border-amber-400',
-          bar: 'bg-amber-500',
+          icone: '!',
+          badge: 'bg-[#fdf6e7] text-[#7a4b06] border-[#f2d9a2]',
+          ring: '#f0b040',
         };
       case 'Baixo':
         return {
-          badge: 'bg-red-50 text-red-700 border-red-300',
-          bar: 'bg-red-500',
+          icone: '✕',
+          badge: 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6]',
+          ring: '#cf4a48',
         };
       default:
         return {
-          badge: 'bg-zinc-100 text-zinc-700 border-zinc-300',
-          bar: 'bg-zinc-500',
+          icone: '–',
+          badge: 'bg-[#eef3f0] text-[#4f5d55] border-[#d8e1dc]',
+          ring: '#7b8d82',
         };
     }
   };
 
-  const potentialStyle = getPotentialStyle(lead.consumptionPotential);
+  const potentialStyle = getPotentialVisual(lead.consumptionPotential);
   const clampedScore = Math.max(0, Math.min(100, Number(lead.score) || 0));
   const formattedCnpj = lead.cnpj
     ? lead.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
@@ -47,80 +56,70 @@ export function IndustrialLeadCard({ lead, index }: IndustrialLeadCardProps) {
 
   return (
     <motion.article
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
-      className="group bg-white border border-zinc-200 hover:border-zinc-900 transition-colors p-5 flex flex-col justify-between gap-4"
+      transition={{ duration: 0.2, delay: Math.min(index * 0.025, 0.2), ease: [0.22, 1, 0.36, 1] }}
+      className="pt-card p-5 flex flex-col justify-between gap-4 hover:border-[#b8dec9] transition-colors"
     >
       <div className="flex flex-col gap-3.5">
-        {/* Cabeçalho: Índice + Potencial + Nome */}
+        {/* Cabeçalho com Anel SVG de Score */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap mb-1.5">
-              <span className="font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 bg-[#f5f5f3] border border-zinc-200 text-zinc-600 group-hover:bg-zinc-950 group-hover:text-[#d9f500] group-hover:border-zinc-950 transition-colors">
+              <span className="font-mono text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-[#eef3f0] text-[#5e6e64]">
                 #{String(index).padStart(2, '0')}
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 border font-mono text-[10px] font-bold uppercase tracking-wider ${potentialStyle.badge}`}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11.5px] font-semibold ${potentialStyle.badge}`}
               >
-                <Activity size={11} strokeWidth={2.5} />
-                {lead.consumptionPotential} Potencial
+                <span aria-hidden="true">{potentialStyle.icone}</span>
+                <span>{lead.consumptionPotential} potencial</span>
               </span>
             </div>
 
-            <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-950 leading-snug break-words">
-              {lead.name}
+            <h3 className="text-[15.5px] font-semibold text-[#111815] leading-snug break-words">
+              {displayName}
             </h3>
-            {lead.razaoSocial && (
-              <p className="font-mono text-[11px] text-zinc-500 uppercase mt-0.5 break-words">
-                {lead.razaoSocial}
-              </p>
+            {displayRazao && displayRazao !== displayName && (
+              <p className="text-[12px] text-[#5e6e64] mt-0.5 break-words">{displayRazao}</p>
             )}
           </div>
+
+          <AnelProgresso
+            percentual={clampedScore}
+            tamanho={62}
+            traco={6}
+            rotuloCentro={`${clampedScore}`}
+            corDestaque={potentialStyle.ring}
+            ariaLabel={`Score industrial ${clampedScore} de 100`}
+          />
         </div>
 
-        {/* Segmento & Localidade */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600">
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#f5f5f3] border border-zinc-200 font-mono text-[11px] text-zinc-700">
-            <Building2 size={12} strokeWidth={2.2} className="shrink-0 text-zinc-500" />
-            <span>{lead.category}</span>
+        {/* Segmento & Cidade */}
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#5e6e64]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f1f8f3] border border-[#d6eadc] text-[#0c4f36] text-[12px] font-medium">
+            <Building2 size={12} className="shrink-0" />
+            <span>{nomeProprio(lead.category)}</span>
           </span>
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500">
-            <MapPin size={12} strokeWidth={2.2} className="shrink-0 text-zinc-400" />
+          <span className="inline-flex items-center gap-1">
+            <MapPin size={12} className="shrink-0" />
             <span>
-              {lead.city}, {lead.country}
+              {displayCity}, {lead.country}
             </span>
           </span>
         </div>
 
-        {/* Industry Score Visual Meter + Justificativa */}
-        <div className="bg-[#f5f5f3] border border-zinc-200 p-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-zinc-500">
-              Industry Score
-            </span>
-            <span className="font-mono text-sm font-extrabold text-zinc-950 tabular-nums">
-              {clampedScore}
-              <span className="text-zinc-400 text-xs font-normal">/100</span>
-            </span>
-          </div>
-          <div className="w-full h-1.5 bg-zinc-200 overflow-hidden">
-            <div
-              className={`h-full transition-all duration-300 ${potentialStyle.bar}`}
-              style={{ width: `${clampedScore}%` }}
-            />
-          </div>
-          <p className="text-xs text-zinc-700 leading-relaxed pt-1 border-t border-zinc-200/80">
-            {lead.justification}
-          </p>
-        </div>
+        {/* Justificativa */}
+        <p className="text-[12.5px] text-[#2b3a31] bg-[#f6f9f7] border border-[#e6ede8] rounded-[10px] px-3.5 py-2.5 leading-relaxed">
+          {lead.justification}
+        </p>
 
-        {/* Dados Receita Federal (Tabela Técnica) */}
+        {/* Dados Receita Federal em <dl> */}
         {formattedCnpj && (
-          <div className="border border-zinc-200 bg-white">
-            <div className="px-3 py-1.5 bg-[#fafaf9] border-b border-zinc-200 flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-700">
-                Receita Federal
+          <div className="rounded-[12px] border border-[#e1e8e3] bg-white overflow-hidden">
+            <div className="px-3.5 py-2 bg-[#f6f9f7] border-b border-[#e1e8e3] flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-[#111815]">
+                Dados da Receita Federal
               </span>
               <CopyButton
                 value={formattedCnpj}
@@ -129,88 +128,76 @@ export function IndustrialLeadCard({ lead, index }: IndustrialLeadCardProps) {
                 compact
               />
             </div>
-            <div className="p-3 space-y-1.5 font-mono text-xs">
+            <dl className="p-3.5 space-y-1.5 text-[12.5px]">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] uppercase text-zinc-400 shrink-0">CNPJ</span>
-                <span className="font-bold text-zinc-950 tabular-nums">{formattedCnpj}</span>
+                <dt className="text-[#5e6e64] shrink-0">CNPJ</dt>
+                <dd className="font-mono font-semibold text-[#111815] tabular-nums">
+                  {formattedCnpj}
+                </dd>
               </div>
               {lead.cnae && (
-                <div className="flex items-baseline justify-between gap-3 pt-1.5 border-t border-zinc-100">
-                  <span className="text-[10px] uppercase text-zinc-400 shrink-0">CNAE</span>
-                  <span className="text-[11px] text-zinc-800 text-right break-words">
-                    {lead.cnae}
-                  </span>
+                <div className="flex items-baseline justify-between gap-3 pt-1.5 border-t border-[#eef3f0]">
+                  <dt className="text-[#5e6e64] shrink-0">CNAE</dt>
+                  <dd className="text-[#2b3a31] text-right break-words">{lead.cnae}</dd>
                 </div>
               )}
               {lead.porteReceita && (
-                <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-zinc-100">
-                  <span className="text-[10px] uppercase text-zinc-400 shrink-0">Porte</span>
-                  <span className="text-[11px] font-semibold text-zinc-900">
-                    {lead.porteReceita}
-                  </span>
+                <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-[#eef3f0]">
+                  <dt className="text-[#5e6e64] shrink-0">Porte</dt>
+                  <dd className="font-medium text-[#111815]">{nomeProprio(lead.porteReceita)}</dd>
                 </div>
               )}
-            </div>
+            </dl>
           </div>
         )}
 
-        {/* Aplicações & Tipos de Produto */}
+        {/* Aplicações & Tipos de Insumo */}
         {(lead.expectedApplications?.length > 0 || lead.expectedSaltTypes?.length > 0) && (
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="space-y-2">
             {lead.expectedApplications?.length > 0 && (
-              <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 block mb-1">
-                  Aplicações Prováveis
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {lead.expectedApplications.slice(0, 5).map((app) => (
-                    <span
-                      key={app}
-                      className="text-[11px] font-mono px-2 py-0.5 bg-[#f5f5f3] text-zinc-800 border border-zinc-200"
-                    >
-                      {app}
-                    </span>
-                  ))}
-                  {lead.expectedApplications.length > 5 && (
-                    <span className="text-[11px] font-mono px-2 py-0.5 bg-zinc-100 text-zinc-500 border border-zinc-200">
-                      +{lead.expectedApplications.length - 5}
-                    </span>
-                  )}
-                </div>
+              <div className="flex flex-wrap gap-1.5">
+                {lead.expectedApplications.slice(0, 4).map((app) => (
+                  <span
+                    key={app}
+                    className="text-[11.5px] px-2.5 py-0.5 rounded-full bg-[#f6f9f7] text-[#2b3a31] border border-[#e1e8e3]"
+                  >
+                    {app}
+                  </span>
+                ))}
+                {lead.expectedApplications.length > 4 && (
+                  <span className="text-[11.5px] px-2.5 py-0.5 rounded-full bg-[#eef3f0] text-[#5e6e64]">
+                    +{lead.expectedApplications.length - 4}
+                  </span>
+                )}
               </div>
             )}
 
             {lead.expectedSaltTypes?.length > 0 && (
-              <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 block mb-1">
-                  Tipo de Insumo
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {lead.expectedSaltTypes.map((type) => (
-                    <span
-                      key={type}
-                      className="text-[11px] font-mono px-2 py-0.5 bg-[#d9f500]/25 text-zinc-900 border border-zinc-300"
-                    >
-                      {type}
-                    </span>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5">
+                {lead.expectedSaltTypes.map((type) => (
+                  <span
+                    key={type}
+                    className="text-[11.5px] px-2.5 py-0.5 rounded-full bg-[#fdf6e7] text-[#7a4b06] border border-[#f2d9a2]"
+                  >
+                    {type}
+                  </span>
+                ))}
               </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Rodapé de Contato + Cópia 1-Clique */}
-      <div className="pt-3 border-t border-zinc-200 flex flex-col gap-2.5">
+      {/* Contato & Ações (>= 44px) */}
+      <div className="pt-3 border-t border-[#e1e8e3] flex flex-col gap-2.5">
         {lead.whatsapp && (
-          <div className="flex items-center justify-between gap-2 bg-[#f5f5f3] border border-zinc-200 px-3 py-1.5">
-            <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums truncate">
+          <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[#f6f9f7] border border-[#e6ede8] px-3 py-1.5">
+            <span className="font-mono text-[12.5px] font-semibold text-[#0f6b43] tabular-nums truncate">
               {formatPhoneDisplay(lead.whatsapp)}
             </span>
             <CopyButton
               value={lead.whatsapp}
-              toastMessage={`WhatsApp de ${lead.name} copiado`}
+              toastMessage={`WhatsApp de ${displayName} copiado`}
               compact
             />
           </div>
@@ -222,15 +209,15 @@ export function IndustrialLeadCard({ lead, index }: IndustrialLeadCardProps) {
               href={`https://wa.me/${lead.whatsapp.replace(/\D/g, '')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-swiss min-h-[44px] px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5"
+              className="pt-btn min-h-[44px] px-3 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
             >
-              <MessageCircle size={15} strokeWidth={2.4} className="shrink-0" />
+              <MessageCircle size={15} className="shrink-0" />
               <span>WhatsApp</span>
             </a>
           ) : (
-            <div className="min-h-[44px] px-3 py-2 bg-zinc-100 text-zinc-400 border border-dashed border-zinc-300 font-mono text-xs uppercase flex items-center justify-center gap-1.5">
+            <div className="min-h-[44px] px-3 py-2 rounded-[10px] bg-[#eef3f0] text-[#5e6e64] text-[13px] inline-flex items-center justify-center gap-1.5">
               <MessageCircle size={14} className="shrink-0" />
-              <span>Sem WPP</span>
+              <span>Sem WhatsApp</span>
             </div>
           )}
 
@@ -239,16 +226,16 @@ export function IndustrialLeadCard({ lead, index }: IndustrialLeadCardProps) {
               href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-swiss min-h-[44px] px-3 py-2 bg-white hover:bg-zinc-950 text-zinc-900 hover:text-white border border-zinc-300 hover:border-zinc-950 font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5"
+              className="pt-btn min-h-[44px] px-3 py-2 rounded-[10px] bg-[#f1f8f3] hover:bg-[#e3f1e8] text-[#0a3d2a] border border-[#d0e5d7] text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
             >
-              <Globe size={14} strokeWidth={2.2} className="shrink-0" />
-              <span>Website</span>
-              <ArrowUpRight size={13} strokeWidth={2.4} className="shrink-0" />
+              <Globe size={14} className="shrink-0" />
+              <span>Site</span>
+              <ArrowUpRight size={13} className="shrink-0" />
             </a>
           ) : (
-            <div className="min-h-[44px] px-3 py-2 bg-red-50 text-red-700 border border-red-200 font-mono text-xs font-semibold uppercase flex items-center justify-center gap-1.5">
+            <div className="min-h-[44px] px-3 py-2 rounded-[10px] bg-[#fdeeee] text-[#8a1f1d] border border-[#f3c9c6] text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5">
               <Globe size={14} className="shrink-0" />
-              <span>Sem Site</span>
+              <span>Sem site</span>
             </div>
           )}
         </div>

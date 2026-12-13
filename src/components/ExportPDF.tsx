@@ -191,9 +191,9 @@ export function ExportPDF({ leads, searchParams }: ExportPDFProps) {
       type="button"
       onClick={generatePDF}
       disabled={leads.length === 0}
-      className="btn-swiss w-full sm:w-auto min-h-[42px] bg-white hover:bg-zinc-950 text-zinc-900 hover:text-[#d9f500] font-semibold text-xs uppercase tracking-wider border border-zinc-300 hover:border-zinc-950 py-2 px-4 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+      className="pt-btn w-full sm:w-auto min-h-[42px] bg-white hover:bg-[#f1f8f3] text-[#0a3d2a] font-semibold text-[13px] border border-[#d0e5d7] hover:border-[#0f6b43] rounded-[10px] py-2 px-4 transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 cursor-pointer"
     >
-      <FileDown size={15} strokeWidth={2.2} className="shrink-0" />
+      <FileDown size={15} className="shrink-0" />
       <span>Exportar PDF</span>
     </button>
   );

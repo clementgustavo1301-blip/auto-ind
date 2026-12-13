@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -71,17 +71,12 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const handleConfirmResult = useCallback(
-    (result: boolean) => {
-      setPendingConfirm((current) => {
-        if (current) {
-          current.resolve(result);
-        }
-        return null;
-      });
-    },
-    []
-  );
+  const handleConfirmResult = useCallback((result: boolean) => {
+    setPendingConfirm((current) => {
+      if (current) current.resolve(result);
+      return null;
+    });
+  }, []);
 
   useEffect(() => {
     if (!pendingConfirm) return;
@@ -103,28 +98,16 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const getToastAccent = (variant: ToastVariant) => {
+  const getToastStyle = (variant: ToastVariant) => {
     switch (variant) {
       case 'success':
-        return {
-          bar: 'bg-emerald-600',
-          icon: <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" strokeWidth={2.25} />,
-        };
+        return { symbol: '✓', bg: '#e3f1e8', border: '#b8dec9', badgeBg: '#34b27b', ink: '#0a3d2a' };
       case 'error':
-        return {
-          bar: 'bg-red-600',
-          icon: <XCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" strokeWidth={2.25} />,
-        };
+        return { symbol: '✕', bg: '#fdeeee', border: '#f3c9c6', badgeBg: '#cf4a48', ink: '#8a1f1d' };
       case 'warning':
-        return {
-          bar: 'bg-amber-500',
-          icon: <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={2.25} />,
-        };
+        return { symbol: '!', bg: '#fdf6e7', border: '#f2d9a2', badgeBg: '#f0b040', ink: '#7a4b06' };
       default:
-        return {
-          bar: 'bg-zinc-900',
-          icon: <Info className="w-4 h-4 text-zinc-800 shrink-0 mt-0.5" strokeWidth={2.25} />,
-        };
+        return { symbol: 'i', bg: '#ffffff', border: '#e1e8e3', badgeBg: '#0f6b43', ink: '#111815' };
     }
   };
 
@@ -132,7 +115,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     <FeedbackContext.Provider value={{ toast, confirm }}>
       {children}
 
-      {/* Toast Stack - Swiss Industrial Hairline */}
+      {/* Pilha de Toasts — Codificação Tripla (cor + símbolo + texto) */}
       <div
         aria-live="polite"
         aria-atomic="false"
@@ -140,72 +123,79 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       >
         <AnimatePresence initial={false}>
           {toasts.map((item) => {
-            const accent = getToastAccent(item.variant);
+            const st = getToastStyle(item.variant);
             return (
               <motion.div
                 key={item.id}
                 role={item.variant === 'error' ? 'alert' : 'status'}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: -12, scale: 0.98 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: -10, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 24, scale: 0.98 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="pointer-events-auto bg-white border border-zinc-900 shadow-lg flex overflow-hidden"
+                style={{ backgroundColor: st.bg, borderColor: st.border, color: st.ink }}
+                className="pointer-events-auto border rounded-[12px] p-3.5 shadow-[0_10px_28px_-14px_rgba(16,40,28,0.28)] flex items-start gap-2.5"
               >
-                <div className={`w-1 shrink-0 ${accent.bar}`} />
-                <div className="flex-1 p-3.5 flex items-start gap-2.5 min-w-0">
-                  {accent.icon}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-zinc-950 leading-snug">{item.title}</p>
-                    {item.description && (
-                      <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed break-words">
-                        {item.description}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => dismissToast(item.id)}
-                    aria-label="Fechar notificação"
-                    className="p-1 -m-1 text-zinc-400 hover:text-zinc-900 transition-colors cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: st.badgeBg }}
+                  className="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+                >
+                  {st.symbol}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold leading-snug">{item.title}</p>
+                  {item.description && (
+                    <p className="text-[12px] opacity-85 mt-0.5 leading-relaxed break-words">
+                      {item.description}
+                    </p>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => dismissToast(item.id)}
+                  aria-label="Fechar notificação"
+                  className="p-1 -m-1 opacity-60 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </motion.div>
             );
           })}
         </AnimatePresence>
       </div>
 
-      {/* Confirm Dialog Modal - Swiss Industrial Hairline */}
+      {/* Modal de Confirmação Acessível */}
       <AnimatePresence>
         {pendingConfirm && (
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="swiss-confirm-title"
-            aria-describedby="swiss-confirm-desc"
-            className="fixed inset-0 z-[130] bg-zinc-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            aria-labelledby="portal-confirm-title"
+            aria-describedby="portal-confirm-desc"
+            className="fixed inset-0 z-[130] bg-[#0a2319]/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => handleConfirmResult(false)}
           >
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white border-t-2 sm:border border-zinc-900 shadow-2xl overflow-hidden pb-safe"
+              className="w-full max-w-md bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] shadow-[0_24px_48px_-20px_rgba(10,40,28,0.4)] overflow-hidden pb-safe"
             >
-              <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
+              <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`w-2 h-2 shrink-0 ${
-                      pendingConfirm.destructive ? 'bg-red-600' : 'bg-[#d9f500] border border-zinc-900'
+                    aria-hidden="true"
+                    className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 ${
+                      pendingConfirm.destructive ? 'bg-[#cf4a48]' : 'bg-[#0f6b43]'
                     }`}
-                  />
+                  >
+                    {pendingConfirm.destructive ? '!' : '?'}
+                  </span>
                   <h3
-                    id="swiss-confirm-title"
-                    className="text-sm font-bold uppercase tracking-wide text-zinc-950 truncate"
+                    id="portal-confirm-title"
+                    className="text-[15.5px] font-semibold text-[#111815] truncate"
                   >
                     {pendingConfirm.title}
                   </h3>
@@ -214,33 +204,33 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => handleConfirmResult(false)}
                   aria-label="Fechar confirmação"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 transition-colors cursor-pointer"
+                  className="min-h-[36px] min-w-[36px] rounded-[8px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] hover:bg-[#f1f8f3] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="px-5 py-4">
-                <p id="swiss-confirm-desc" className="text-sm text-zinc-700 leading-relaxed">
+                <p id="portal-confirm-desc" className="text-[14px] text-[#2b3a31] leading-relaxed">
                   {pendingConfirm.description}
                 </p>
               </div>
 
-              <div className="px-5 py-3.5 bg-[#f5f5f3] border-t border-zinc-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <div className="px-5 py-3.5 bg-[#f6f9f7] border-t border-[#e1e8e3] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => handleConfirmResult(false)}
-                  className="btn-swiss min-h-[44px] px-4 py-2 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                  className="pt-btn min-h-[44px] px-4 py-2 bg-white hover:bg-[#f1f8f3] text-[#2b3a31] border border-[#e1e8e3] rounded-[8px] text-[13px] font-medium cursor-pointer"
                 >
                   {pendingConfirm.cancelLabel || 'Cancelar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleConfirmResult(true)}
-                  className={`btn-swiss min-h-[44px] px-5 py-2 text-xs font-bold uppercase tracking-wider border cursor-pointer ${
+                  className={`pt-btn min-h-[44px] px-5 py-2 rounded-[8px] text-[13px] font-semibold text-white cursor-pointer ${
                     pendingConfirm.destructive
-                      ? 'bg-red-600 hover:bg-red-700 text-white border-red-700'
-                      : 'bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] border-zinc-950'
+                      ? 'bg-[#cf4a48] hover:bg-[#b53a38]'
+                      : 'bg-[#0f6b43] hover:bg-[#0c4f36]'
                   }`}
                 >
                   {pendingConfirm.confirmLabel || 'Confirmar'}

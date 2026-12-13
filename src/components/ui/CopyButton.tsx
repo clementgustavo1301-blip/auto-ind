@@ -35,7 +35,7 @@ export function CopyButton({
       }
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      toast({ title: 'Não foi possível copiar para a área de transferência', variant: 'error' });
+      toast({ title: 'Não foi possível copiar o conteúdo', variant: 'error' });
     }
   };
 
@@ -45,14 +45,14 @@ export function CopyButton({
       onClick={handleCopy}
       title={copied ? 'Copiado!' : label ? `Copiar ${label}` : 'Copiar'}
       aria-label={label ? `Copiar ${label}` : 'Copiar'}
-      className={`btn-swiss inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer shrink-0 ${
+      className={`pt-btn inline-flex items-center justify-center gap-1.5 border rounded-[8px] transition-colors cursor-pointer shrink-0 ${
         copied
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-500'
-          : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-900 hover:text-zinc-950'
-      } ${compact ? 'px-2 py-1 text-[11px] min-h-[30px]' : 'px-2.5 py-1.5 text-xs min-h-[36px]'} ${className}`}
+          ? 'bg-[#e3f1e8] text-[#0a3d2a] border-[#34b27b]'
+          : 'bg-white text-[#5e6e64] border-[#e1e8e3] hover:border-[#0f6b43] hover:text-[#0a3d2a] hover:bg-[#f1f8f3]'
+      } ${compact ? 'px-2 py-1 text-[11.5px] min-h-[30px]' : 'px-2.5 py-1.5 text-[12.5px] min-h-[36px]'} ${className}`}
     >
-      {copied ? <Check size={iconSize} strokeWidth={2.5} /> : <Copy size={iconSize} strokeWidth={2} />}
-      {label && <span className="font-mono font-medium">{copied ? 'Copiado' : label}</span>}
+      {copied ? <Check size={iconSize} strokeWidth={2.4} /> : <Copy size={iconSize} strokeWidth={1.9} />}
+      {label && <span className="font-medium">{copied ? 'Copiado' : label}</span>}
     </button>
   );
 }

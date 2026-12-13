@@ -1,98 +1,335 @@
 @import "tailwindcss";
 
-:root {
-  --canvas: #f5f5f3;
-  --surface: #ffffff;
-  --surface-muted: #f0f0ec;
-  --ink: #111113;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
-  --hairline: #e4e4e7;
-  --hairline-strong: #d4d4d8;
-  --accent-lime: #d9f500;
-  --accent-lime-hover: #cbe600;
-  --accent-wa: #16a34a;
-  --accent-wa-bright: #25d366;
-  --accent-amber: #d97706;
-  --accent-danger: #dc2626;
-  --ease-swiss: cubic-bezier(0.22, 1, 0.36, 1);
-  --background: var(--canvas);
-  --foreground: var(--ink);
+@theme inline {
+  --color-background: var(--surface-2);
+  --color-foreground: var(--text);
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-geist);
+  --font-mono: var(--font-geist-mono);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ==========================================================================
+   PORTAL LEADCORE — DESIGN SYSTEM (Blueprint client-portal-ui-craft)
+   Escopo isolado com CSS Nesting nativo, superfícies tintadas de verde
+   ========================================================================== */
+
+:root {
+  --ink: #111815;
+  --ink-80: #3a433d;
+  --text: #2b3a31;
+  --text-muted: #5e6e64;
+
+  --surface: #ffffff;
+  --surface-2: #f6f9f7;
+  --surface-3: #eef3f0;
+  --line: #e1e8e3;
+  --line-strong: #cdd9d1;
+
+  --brand-900: #0a3d2a;
+  --brand-800: #0c4f36;
+  --brand-700: #0f6b43;
+  --brand-600: #178a5c;
+  --brand-500: #1e9e63;
+  --brand-mint: #7fe0b0;
+  --brand-100: #e3f1e8;
+  --brand-50: #f1f8f3;
+
+  --status-ok: #34b27b;
+  --status-ok-bg: #e3f1e8;
+  --status-ok-ink: #0a3d2a;
+
+  --status-warn: #f0b040;
+  --status-warn-bg: #fdf6e7;
+  --status-warn-ink: #7a4b06;
+
+  --status-danger: #cf4a48;
+  --status-danger-bg: #fdeeee;
+  --status-danger-ink: #8a1f1d;
+
+  --status-pending: #f3a27a;
+  --status-pending-bg: #fef3ec;
+  --status-pending-ink: #8b3b14;
+
+  --status-muted: #c3ccc7;
+  --status-muted-bg: #eef3f0;
+  --status-muted-ink: #4f5d55;
+
+  --shadow-card: 0 1px 2px rgba(16, 40, 28, 0.04), 0 12px 28px -20px rgba(16, 40, 28, 0.22);
+  --shadow-soft: 0 1px 2px rgba(16, 40, 28, 0.05), 0 8px 20px -14px rgba(16, 40, 28, 0.16);
+  --shadow-hero: 0 2px 6px rgba(10, 61, 42, 0.12), 0 18px 36px -22px rgba(10, 61, 42, 0.42);
+  --shadow-bottom-bar: 0 -8px 24px -18px rgba(16, 40, 28, 0.45);
+
+  --radius-hero: 22px;
+  --radius-card: 18px;
+  --radius-kpi: 14px;
+  --radius-alert: 12px;
+  --radius-input: 8px;
+
+  --ease-portal: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html,
 body {
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
-  text-rendering: optimizeLegibility;
 }
 
-/* Tabular numbers for telemetry, phones, CNPJs, scores, timers */
+.portal-shell {
+  color: var(--text);
+  background: var(--surface-2);
+
+  & h1,
+  & h2,
+  & h3,
+  & .font-heading {
+    font-family: var(--font-geist), var(--font-inter), system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  & :focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+  }
+
+  & progress.pt-progress {
+    appearance: none;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--surface-3);
+    border: none;
+  }
+
+  & progress.pt-progress::-webkit-progress-bar {
+    background: var(--surface-3);
+    border-radius: 999px;
+  }
+
+  & progress.pt-progress::-webkit-progress-value {
+    background: linear-gradient(90deg, var(--brand-700), var(--status-ok));
+    border-radius: 999px;
+    transition: width 240ms var(--ease-portal);
+  }
+
+  & progress.pt-progress::-moz-progress-bar {
+    background: linear-gradient(90deg, var(--brand-700), var(--status-ok));
+    border-radius: 999px;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Safe area para barra inferior fixa em celulares com notch/home bar */
+/* Cartões e superfícies orgânicas */
+.pt-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.pt-hero {
+  background: radial-gradient(120% 140% at 100% 0%, #178a5c 0%, #0f6b43 34%, #0a3d2a 78%);
+  border-radius: var(--radius-hero);
+  box-shadow: var(--shadow-hero);
+  color: #ffffff;
+}
+
+.pt-btn {
+  transition:
+    transform 140ms var(--ease-portal),
+    background-color 150ms var(--ease-portal),
+    border-color 150ms var(--ease-portal),
+    color 150ms var(--ease-portal),
+    box-shadow 150ms var(--ease-portal);
+}
+.pt-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Safe area para barra inferior fixa */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Scrollbar Industrial Suíça Fina */
+/* Scrollbar suave esverdeada */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #f0f0ec;
+  background: var(--surface-3);
+  border-radius: 999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #a1a1aa;
+  background: #b7c9be;
+  border-radius: 999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #111113;
+  background: var(--brand-700);
 }
 
 /* ==========================================================================
-   SWISS INDUSTRIAL MOTION & MICRO-INTERACTIONS
+   CHIPS DE FILTRO (pt-chips) — rolagem edge-to-edge no mobile (<= 640px)
    ========================================================================== */
-
-.btn-swiss {
-  transition:
-    transform 140ms var(--ease-swiss),
-    background-color 140ms var(--ease-swiss),
-    border-color 140ms var(--ease-swiss),
-    color 140ms var(--ease-swiss);
-}
-.btn-swiss:active:not(:disabled) {
-  transform: translateY(1px);
+.pt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-/* Compatibilidade com classes táteis existentes */
-.btn-tactile-4,
-.btn-tactile-6 {
-  transition:
-    transform 150ms var(--ease-swiss),
-    background-color 150ms var(--ease-swiss),
-    border-color 150ms var(--ease-swiss),
-    color 150ms var(--ease-swiss);
-}
-.btn-tactile-4:active:not(:disabled),
-.btn-tactile-6:active:not(:disabled) {
-  transform: translateY(1px);
+@media (max-width: 640px) {
+  .pt-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 0 -14px;
+    padding: 2px 14px 4px;
+    scrollbar-width: none;
+  }
+  .pt-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .pt-chips > * {
+    flex: none;
+  }
+
+  /* Anti-zoom automático do iOS + toque mínimo 44px */
+  .portal-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .portal-shell select,
+  .portal-shell textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
 }
 
-/* Skeleton Shimmer Real */
-@keyframes swiss-shimmer {
+/* ==========================================================================
+   TABELA ACESSÍVEL COM FALLBACK MOBILE (data-rotulo -> cartões em <= 640px)
+   Receita CSS 7.5 do Blueprint
+   ========================================================================== */
+.pt-tabela-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.pt-tabela-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.pt-tabela-grid thead th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.pt-tabela-grid tbody td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.pt-tabela-grid tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pt-tabela-grid tbody tr:hover td {
+  background: var(--brand-50);
+}
+
+@media (max-width: 640px) {
+  .pt-tabela-grid,
+  .pt-tabela-grid tbody {
+    display: block;
+  }
+  .pt-tabela-grid thead {
+    display: none;
+  }
+  .pt-tabela-grid tbody tr {
+    display: block;
+    background: var(--surface);
+    border: 1px solid #e4ece7;
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(16, 40, 28, 0.03);
+  }
+  .pt-tabela-grid tbody tr:hover td {
+    background: transparent;
+  }
+  .pt-tabela-grid td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 5px 0;
+    border-bottom: none;
+    text-align: right;
+  }
+  .pt-tabela-grid td::before {
+    content: attr(data-rotulo);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    flex: none;
+  }
+  .pt-tabela-grid td:first-child {
+    display: block;
+    text-align: left;
+    font-weight: 600;
+    font-size: 14.5px;
+    color: var(--ink);
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pt-tabela-grid td:first-child::before {
+    content: none;
+  }
+}
+
+/* <details class="pt-tabela"> dentro dos gráficos SVG */
+details.pt-tabela {
+  margin-top: 10px;
+}
+
+details.pt-tabela > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: background-color 140ms ease;
+}
+
+details.pt-tabela > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ==========================================================================
+   ANIMAÇÕES (Shimmer corrigido + indicadores de WhatsApp)
+   ========================================================================== */
+@keyframes portal-shimmer {
   0% {
     transform: translateX(-100%);
   }
@@ -101,27 +338,25 @@ body {
   }
 }
 
-.animate-swiss-shimmer {
-  animation: swiss-shimmer 1.4s var(--ease-swiss) infinite;
+.animate-portal-shimmer {
+  animation: portal-shimmer 1.4s var(--ease-portal) infinite;
 }
 
-/* Pulsação sutil na borda para o estado "Digitando..." */
 @keyframes typing-border-pulse {
   0%, 100% {
-    border-color: #16a34a;
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.35);
+    border-color: #0f6b43;
+    box-shadow: 0 0 0 0 rgba(30, 158, 99, 0.35);
   }
   50% {
-    border-color: #25d366;
-    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0);
+    border-color: #34b27b;
+    box-shadow: 0 0 0 4px rgba(30, 158, 99, 0);
   }
 }
 
 .animate-typing-border-pulse {
-  animation: typing-border-pulse 1.2s var(--ease-swiss) infinite;
+  animation: typing-border-pulse 1.2s var(--ease-portal) infinite;
 }
 
-/* Scale Bounce no emblema "Enviado" */
 @keyframes sent-scale-bounce {
   0% {
     transform: scale(1);
@@ -135,10 +370,9 @@ body {
 }
 
 .animate-sent-bounce {
-  animation: sent-scale-bounce 220ms var(--ease-swiss) forwards;
+  animation: sent-scale-bounce 220ms var(--ease-portal) forwards;
 }
 
-/* Onda sinusoidal contínua para «Digitando •••» */
 @keyframes whatsapp-sine-wave {
   0%, 100% {
     transform: translateY(0px);
@@ -163,7 +397,6 @@ body {
   animation-delay: 300ms;
 }
 
-/* Cursor em bloco a piscar a 500ms */
 @keyframes block-cursor-blink {
   0%, 49% {
     opacity: 1;
@@ -177,38 +410,30 @@ body {
   animation: block-cursor-blink 500ms steps(2, start) infinite;
 }
 
-/* Flash sutil ao selecionar modelo de mensagem */
-@keyframes template-yellow-flash {
+@keyframes template-green-flash {
   0% {
-    background-color: #f4ff99;
+    background-color: #e3f1e8;
   }
-  40% {
-    background-color: rgba(217, 245, 0, 0.2);
+  45% {
+    background-color: #f1f8f3;
   }
   100% {
-    background-color: #fafaf9;
+    background-color: #ffffff;
   }
 }
 
 .animate-template-flash {
-  animation: template-yellow-flash 260ms var(--ease-swiss) forwards;
+  animation: template-green-flash 260ms var(--ease-portal) forwards;
 }
 
-/* Respeito à preferência de movimento reduzido */
+/* Respeito estrito a prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
-  .btn-swiss,
-  .btn-tactile-4,
-  .btn-tactile-6,
-  .animate-swiss-shimmer,
-  .animate-typing-border-pulse,
-  .animate-sent-bounce,
-  .animate-sine-dot-1,
-  .animate-sine-dot-2,
-  .animate-sine-dot-3,
-  .animate-cursor-500,
-  .animate-template-flash {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Flame, Bell, BellRing, MessageSquare, Bot, X, ExternalLink } from 'lucide-react';
 import { formatPhoneDisplay, cleanPhoneDigits } from '@/lib/phone';
 import { soundEngine } from '@/lib/sound-effects';
+import { nomeProprio } from '@/lib/formatters';
 
 export interface QualifiedAlertItem {
   id: string;
@@ -62,8 +63,6 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
   const [activeAlert, setActiveAlert] = useState<QualifiedAlertItem | null>(null);
   const [permissionState, setPermissionState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('default');
   const [isSubscribing, setIsSubscribing] = useState(false);
-  const [isTestingPush, setIsTestingPush] = useState(false);
-  const [pushSubscribed, setPushSubscribed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const initializedRef = useRef(false);
 
@@ -144,7 +143,6 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ subscription: sub.toJSON() })
         });
-        setPushSubscribed(true);
         return true;
       }
     } catch (err) {
@@ -185,8 +183,7 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
     }
   };
 
-  const handleTestNotification = async () => {
-    setIsTestingPush(true);
+  const handleTestNotification = useCallback(async () => {
     try {
       soundEngine.playMechanicalClick('primary');
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
@@ -210,10 +207,8 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
       }
     } catch (err) {
       console.error('[PushNotifier] Erro ao testar notificação:', err);
-    } finally {
-      setIsTestingPush(false);
     }
-  };
+  }, [syncPushSubscription, triggerInAppPopup]);
 
   // Inicializa Service Worker, verifica permissão e monitora alertas em segundo plano
   useEffect(() => {
@@ -327,7 +322,7 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
       window.removeEventListener('leadcore:test-qualified-popup', handleManualTestEvent);
       clearInterval(interval);
     };
-  }, [triggerInAppPopup]);
+  }, [triggerInAppPopup, handleTestNotification]);
 
   const cleanDigits = activeAlert ? cleanPhoneDigits(activeAlert.phone) : '';
   const whatsappHref = cleanDigits ? `https://wa.me/${cleanDigits}` : '#';
@@ -336,13 +331,13 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
     <>
       {/* Barra discreta de ativação de Notificações no Celular */}
       {permissionState === 'default' && !bannerDismissed && (
-        <div className="bg-zinc-950 text-zinc-100 border-b border-zinc-800 px-4 py-2 flex items-center justify-between gap-3 flex-wrap z-40">
+        <div className="bg-[#0a3d2a] text-white border-b border-white/10 px-4 py-2 flex items-center justify-between gap-3 flex-wrap z-40">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-6 h-6 bg-[#d9f500] text-zinc-950 flex items-center justify-center shrink-0">
-              <BellRing size={13} strokeWidth={2.5} />
+            <span className="w-6 h-6 rounded-full bg-[#178a5c] text-[#7fe0b0] flex items-center justify-center shrink-0">
+              <BellRing size={13} strokeWidth={2.4} />
             </span>
-            <p className="font-mono text-[11px] text-zinc-200">
-              Ative as <strong className="text-[#d9f500]">Notificações Push</strong> para receber alerta imediato quando a IA qualificar um lead.
+            <p className="text-xs text-white/90">
+              Ative as <strong className="text-[#7fe0b0] font-semibold">notificações push</strong> para receber um aviso imediato quando a IA qualificar um contato.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
@@ -350,16 +345,16 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
               type="button"
               onClick={handleEnableNotifications}
               disabled={isSubscribing}
-              className="btn-swiss min-h-[32px] bg-[#d9f500] hover:bg-[#cbe600] text-zinc-950 px-3 py-1 font-mono font-bold text-[11px] uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
+              className="pt-btn min-h-[34px] rounded-full bg-[#178a5c] hover:bg-[#1e9e63] text-white px-3.5 py-1 font-semibold text-xs cursor-pointer flex items-center gap-1.5"
             >
-              <Bell size={12} strokeWidth={2.5} />
-              <span>{isSubscribing ? 'Ativando...' : 'Ativar Alertas'}</span>
+              <Bell size={12} strokeWidth={2.4} />
+              <span>{isSubscribing ? 'Ativando...' : 'Ativar alertas'}</span>
             </button>
             <button
               type="button"
               onClick={() => setBannerDismissed(true)}
               aria-label="Fechar aviso de notificações"
-              className="text-zinc-400 hover:text-white p-1.5 cursor-pointer"
+              className="text-white/65 hover:text-white p-1.5 rounded-[8px] cursor-pointer"
             >
               <X size={14} />
             </button>
@@ -374,28 +369,28 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
             <motion.div
               key={activeAlert.id}
               role="alertdialog"
-              aria-label="Lead Qualificado pela IA"
+              aria-label="Contato qualificado pela IA"
               initial={{ opacity: 0, y: -36, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -24, scale: 0.98 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto w-full max-w-xl bg-white text-zinc-950 border border-zinc-950 border-t-4 border-t-amber-500 shadow-2xl overflow-hidden"
+              className="pointer-events-auto w-full max-w-xl bg-white text-[#111815] border border-[#b8dec9] border-t-4 border-t-[#0f6b43] rounded-[18px] shadow-[0_24px_48px_-16px_rgba(10,61,42,0.38)] overflow-hidden"
             >
-              {/* Cabeçalho Técnico */}
-              <div className="bg-[#fafaf9] px-4 py-3 border-b border-zinc-200 flex items-center justify-between gap-2">
+              {/* Cabeçalho */}
+              <div className="bg-[#f1f8f3] px-4 py-3 border-b border-[#e1e8e3] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 bg-amber-500 text-zinc-950 flex items-center justify-center shrink-0">
-                    <Flame size={14} strokeWidth={2.5} />
+                  <span className="w-6 h-6 rounded-full bg-[#0f6b43] text-[#7fe0b0] flex items-center justify-center shrink-0">
+                    <Flame size={14} strokeWidth={2.4} />
                   </span>
-                  <span className="font-mono font-bold text-xs uppercase tracking-wider text-zinc-950 truncate">
-                    Lead Qualificado · Pronto p/ Fechamento
+                  <span className="font-semibold text-xs text-[#0a3d2a] truncate">
+                    ✓ Contato qualificado · Pronto para fechamento
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveAlert(null)}
                   aria-label="Fechar alerta de lead qualificado"
-                  className="min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer shrink-0"
+                  className="pt-btn min-h-[34px] min-w-[34px] rounded-[8px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] hover:bg-[#e3f1e8] transition-colors cursor-pointer shrink-0"
                 >
                   <X size={15} />
                 </button>
@@ -404,29 +399,29 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
               {/* Corpo */}
               <div className="p-4 sm:p-5 flex flex-col gap-3.5">
                 <div>
-                  <h3 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-950 leading-snug">
-                    {activeAlert.company_name}
+                  <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-[#111815] leading-snug">
+                    {nomeProprio(activeAlert.company_name)}
                   </h3>
-                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5 font-mono text-[11px]">
+                  <div className="flex items-center gap-1.5 flex-wrap mt-2 text-xs">
                     {activeAlert.segment && (
-                      <span className="bg-[#f5f5f3] text-zinc-800 border border-zinc-200 px-2 py-0.5 font-semibold">
-                        {activeAlert.segment}
+                      <span className="bg-[#f6f9f7] text-[#2b3a31] border border-[#e1e8e3] px-2.5 py-0.5 rounded-full font-medium">
+                        {nomeProprio(activeAlert.segment)}
                       </span>
                     )}
                     {activeAlert.city && (
-                      <span className="bg-[#f5f5f3] text-zinc-600 border border-zinc-200 px-2 py-0.5">
-                        {activeAlert.city}
+                      <span className="bg-[#f6f9f7] text-[#5e6e64] border border-[#e1e8e3] px-2.5 py-0.5 rounded-full">
+                        {nomeProprio(activeAlert.city)}
                       </span>
                     )}
                     {activeAlert.phone && (
-                      <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 font-bold tabular-nums">
+                      <span className="bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] px-2.5 py-0.5 rounded-full font-mono font-semibold tabular-nums">
                         {formatPhoneDisplay(activeAlert.phone)}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="bg-[#f5f5f3] border-l-2 border-emerald-600 px-3.5 py-2.5 text-xs sm:text-sm text-zinc-800 leading-relaxed">
+                <div className="bg-[#f6f9f7] border-l-3 border-[#0f6b43] rounded-r-[10px] px-3.5 py-2.5 text-xs sm:text-sm text-[#2b3a31] leading-relaxed">
                   {activeAlert.notes}
                 </div>
 
@@ -438,9 +433,9 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
                       setActiveAlert(null);
                       onOpenLeadInAutomation(targetPhone);
                     }}
-                    className="btn-swiss min-h-[44px] bg-zinc-950 hover:bg-zinc-800 text-[#d9f500] font-mono font-bold text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                    className="pt-btn min-h-[44px] rounded-[10px] bg-[#0a3d2a] hover:bg-[#0c4f36] text-[#7fe0b0] font-semibold text-xs px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Bot size={15} strokeWidth={2.4} />
+                    <Bot size={15} strokeWidth={2.2} />
                     <span>Abrir no Piloto Automático</span>
                   </button>
 
@@ -449,11 +444,11 @@ export function QualifiedLeadNotifier({ onOpenLeadInAutomation }: QualifiedLeadN
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setActiveAlert(null)}
-                    className="btn-swiss min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-xs uppercase tracking-wider px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+                    className="pt-btn min-h-[44px] rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white font-semibold text-xs px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <MessageSquare size={15} strokeWidth={2.4} />
+                    <MessageSquare size={15} strokeWidth={2.2} />
                     <span>Abrir no WhatsApp</span>
-                    <ExternalLink size={13} strokeWidth={2.4} />
+                    <ExternalLink size={13} strokeWidth={2.2} />
                   </a>
                 </div>
               </div>
