@@ -6,6 +6,7 @@ import {
   AutomationMessage, 
   AutomationLog, 
   AutomationMetrics,
+  AutomationProfileId,
   AutomationLeadStatus,
   InterestLevel
 } from '@/types';
@@ -21,6 +22,7 @@ import {
 import { sendWhatsAppMessage, sendWhatsAppHumanBubbles, getWhatsAppQueue, clearWhatsAppQueue, updateWhatsAppConfig } from './whatsapp';
 import { interpolateVariables } from './templateInterpolation';
 import {
+  computeAdaptiveEcoPrevScore,
   computeAdaptiveGustavoScore,
   getAILearningState,
   recordMiningOutcome,
@@ -35,8 +37,22 @@ export {
   getBlacklistedPhones 
 };
 
-import { AUTOMATION_PROFILES, type AutomationProfilePreset } from './automationProfiles';
-export { AUTOMATION_PROFILES, type AutomationProfilePreset };
+import {
+  AUTOMATION_PROFILES,
+  AUTOMATION_PROFILE_IDS,
+  ECOPREV_URL,
+  isAutomationProfileId,
+  resolveAutomationProfileId,
+  type AutomationProfilePreset
+} from './automationProfiles';
+export {
+  AUTOMATION_PROFILES,
+  AUTOMATION_PROFILE_IDS,
+  ECOPREV_URL,
+  isAutomationProfileId,
+  resolveAutomationProfileId,
+  type AutomationProfilePreset
+};
 
 export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
   is_active: false,
@@ -303,9 +319,9 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
 }
 
 /**
- * Alterna entre os perfis pré-definidos (Gustavo vs Sérgio)
+ * Alterna entre os perfis pré-definidos (Gustavo, Gustavo EcoPrev ou Sérgio)
  */
-export async function switchAutomationProfile(profileId: 'gustavo' | 'sergio'): Promise<AutomationSettings> {
+export async function switchAutomationProfile(profileId: AutomationProfileId): Promise<AutomationSettings> {
   const preset = AUTOMATION_PROFILES[profileId];
   if (!preset) throw new Error('Perfil inválido: ' + profileId);
 
@@ -1426,7 +1442,7 @@ async function executeAutomationCycleInternal(options: {
 
   if (targetBatchSize > 0 && !skipSearch && !targetLeadId && canSearchNow) {
     try {
-      const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+      const activeProfile = resolveAutomationProfileId(settings.profile);
       const defaultProfilePreset = AUTOMATION_PROFILES[activeProfile] || AUTOMATION_PROFILES.gustavo;
       const segments = settings.target_segments.length > 0 
         ? settings.target_segments 
@@ -1470,7 +1486,7 @@ async function executeAutomationCycleInternal(options: {
         });
         const validLeads = await filterLeadsWithWhatsApp(serpResult.leads);
 
-        // Classifica e filtra candidatos conforme o perfil ativo (Sal Industrial vs Tech Studio)
+        // Classifica e filtra candidatos conforme o perfil ativo (Sal Industrial vs EcoPrev Trabalhista vs Tech Studio)
         const rankedLeads = [...validLeads]
           .map(scraped => {
             if (activeProfile === 'sergio') {
@@ -1483,12 +1499,21 @@ async function executeAutomationCycleInternal(options: {
                 learningState
               );
               return { scraped, score: indScore.score };
-            } else {
-              const digScore = computeAdaptiveGustavoScore(scraped, learningState);
-              return { scraped, score: digScore };
             }
+            if (activeProfile === 'gustavo_ecoprev') {
+              const ecoScore = computeAdaptiveEcoPrevScore(scraped, learningState);
+              return { scraped, score: ecoScore };
+            }
+            const digScore = computeAdaptiveGustavoScore(scraped, learningState);
+            return { scraped, score: digScore };
           })
-          .filter(item => activeProfile === 'sergio' ? item.score >= 25 : item.score >= 15)
+          .filter(item =>
+            activeProfile === 'sergio'
+              ? item.score >= 25
+              : activeProfile === 'gustavo_ecoprev'
+                ? item.score >= 30
+                : item.score >= 15
+          )
           .sort((a, b) => b.score - a.score);
 
         let addedInThisCombo = 0;

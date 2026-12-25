@@ -42,13 +42,18 @@ import {
   AutomationMetrics,
   AutomationMessage,
   AutomationLeadStatus,
+  AutomationProfileId,
   AILearningSummary,
   Lead,
   IndustrialLead,
 } from '@/types';
 import { formatPhoneDisplay, isSamePhone } from '@/lib/phone';
 import { soundEngine } from '@/lib/sound-effects';
-import { AUTOMATION_PROFILES } from '@/lib/automationProfiles';
+import {
+  AUTOMATION_PROFILES,
+  ECOPREV_URL,
+  resolveAutomationProfileId,
+} from '@/lib/automationProfiles';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { BarrasRankingSvg } from '@/components/charts/PortalCharts';
@@ -146,6 +151,25 @@ export const COPYWRITING_PRESETS: CopywritingPreset[] = [
     description: 'Aponta oportunidade prática de conversão no celular direto para o WhatsApp.',
     template:
       'Olá! Estava navegando em busca de referências em {segmento} aqui em {cidade} e encontrei a {empresa}. Reparei que a experiência no celular poderia converter muito mais contatos direto no WhatsApp de vocês. Tem 2 minutinhos para eu te mostrar como?',
+  },
+  {
+    id: 'ecoprev_trabalhista_direto',
+    category: 'EcoPrev · Trabalhista',
+    title: 'Apresentação EcoPrev (Com Link)',
+    badge: 'TRABALHISTA',
+    description:
+      'Apresenta o EcoPrev diretamente para advogados trabalhistas destacando linha do tempo clínica e parecer com CID e nexo causal.',
+    template: AUTOMATION_PROFILES.gustavo_ecoprev.initial_message_template,
+  },
+  {
+    id: 'ecoprev_trabalhista_consultivo',
+    category: 'EcoPrev · Trabalhista',
+    title: 'Abordagem Consultiva (Perícia Documental)',
+    badge: 'CONSULTIVO',
+    description:
+      'Abertura mais leve para iniciar diálogo sobre organização de prontuários e pareceres médico-periciais antes de enviar o link.',
+    template:
+      'Olá, tudo bem? Vi que {empresa} atua com {segmento} em {cidade}. Em ações trabalhistas com prontuários extensos, vocês costumam precisar de parecer médico-pericial ou organização cronológica dos documentos clínicos?',
   },
   {
     id: 'industrial_quote',
@@ -735,7 +759,7 @@ export function AutomationPanel({
     }
   };
 
-  const handleSwitchProfile = async (profileId: 'gustavo' | 'sergio') => {
+  const handleSwitchProfile = async (profileId: AutomationProfileId) => {
     soundEngine.playMechanicalClick('primary');
     setIsSwitchingProfile(true);
     try {
@@ -767,7 +791,7 @@ export function AutomationPanel({
     }
   };
 
-  const handleApplyProfilePresetToForm = (profileId: 'gustavo' | 'sergio') => {
+  const handleApplyProfilePresetToForm = (profileId: AutomationProfileId) => {
     soundEngine.playTemplateFlash();
     const preset = AUTOMATION_PROFILES[profileId];
     if (!preset) return;
@@ -965,6 +989,8 @@ export function AutomationPanel({
     [aiLearning]
   );
 
+  const activeProfileId = resolveAutomationProfileId(settings?.profile);
+
   return (
     <div className="flex flex-col gap-5">
       {/* 1. CABEÇALHO DE COMANDO UNIFICADO */}
@@ -1002,14 +1028,14 @@ export function AutomationPanel({
               </span>
               <span
                 className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                  settings?.profile === 'sergio'
+                  activeProfileId === 'sergio'
                     ? 'bg-[#fdf6e7] text-[#7a4b06] border-[#f2d9a2]'
-                    : 'bg-[#e3f1e8] text-[#0a3d2a] border-[#b8dec9]'
+                    : activeProfileId === 'gustavo_ecoprev'
+                      ? 'bg-[#edf4fd] text-[#1d4c91] border-[#c9ddf8]'
+                      : 'bg-[#e3f1e8] text-[#0a3d2a] border-[#b8dec9]'
                 }`}
               >
-                {settings?.profile === 'sergio'
-                  ? 'Sérgio · Sal industrial'
-                  : 'Gustavo · Sites e SEO'}
+                {AUTOMATION_PROFILES[activeProfileId].shortLabel}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#5e6e64] mt-1 tabular-nums">
@@ -1442,7 +1468,7 @@ export function AutomationPanel({
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
-                            profile: settings?.profile === 'sergio' ? 'sergio' : 'gustavo',
+                            profile: resolveAutomationProfileId(settings?.profile),
                             segment: customRuleSegment.trim() || 'Todos os segmentos',
                             lesson: customRuleLesson.trim(),
                             effectiveResponse: customRuleReply.trim() || undefined,
@@ -2228,7 +2254,7 @@ export function AutomationPanel({
               exit={{ scale: 0.98, opacity: 0, y: 10 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-3xl max-h-[92dvh] sm:max-h-[86vh] flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
+              className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-4xl max-h-[92dvh] sm:max-h-[86vh] flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
               {/* Header */}
               <div className="px-5 py-4 border-b border-[#e1e8e3] flex items-center justify-between bg-[#f6f9f7]">
@@ -2291,96 +2317,168 @@ export function AutomationPanel({
                       <span className="text-xs font-semibold text-[#2b3a31] block">
                         Perfil operacional
                       </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         {/* Gustavo */}
-                        <div
-                          className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
-                            editSettings.profile !== 'sergio'
-                              ? 'border-[#0f6b43] bg-[#f1f8f3]'
-                              : 'border-[#e1e8e3] bg-white'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-sm text-[#111815]">
-                                Perfil Gustavo · Sites e SEO
-                              </span>
-                              {editSettings.profile !== 'sergio' && (
-                                <span className="text-[10px] bg-[#0f6b43] text-white font-semibold px-2 py-0.5 rounded-full">
-                                  ✓ Ativo
-                                </span>
-                              )}
+                        {(() => {
+                          const isSelected = resolveAutomationProfileId(editSettings.profile) === 'gustavo';
+                          const preset = AUTOMATION_PROFILES.gustavo;
+                          return (
+                            <div
+                              className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
+                                isSelected
+                                  ? 'border-[#0f6b43] bg-[#f1f8f3]'
+                                  : 'border-[#e1e8e3] bg-white'
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-sm text-[#111815]">
+                                    {preset.cardTitle}
+                                  </span>
+                                  {isSelected && (
+                                    <span className="text-[10px] bg-[#0f6b43] text-white font-semibold px-2 py-0.5 rounded-full shrink-0">
+                                      ✓ Ativo
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
+                                  {preset.cardDescription}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyProfilePresetToForm('gustavo')}
+                                  className="text-xs font-medium underline text-[#5e6e64] hover:text-[#0a3d2a] cursor-pointer"
+                                >
+                                  Carregar no formulário
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSwitchingProfile}
+                                  onClick={async () => {
+                                    await handleSwitchProfile('gustavo');
+                                    setIsSettingsOpen(false);
+                                  }}
+                                  className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  Ativar agora
+                                </button>
+                              </div>
                             </div>
-                            <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
-                              Clínicas, escritórios e empresas locais para criação de sites e posicionamento em IA.
-                            </p>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
-                            <button
-                              type="button"
-                              onClick={() => handleApplyProfilePresetToForm('gustavo')}
-                              className="text-xs font-medium underline text-[#5e6e64] hover:text-[#0a3d2a] cursor-pointer"
+                          );
+                        })()}
+
+                        {/* Gustavo EcoPrev */}
+                        {(() => {
+                          const isSelected = resolveAutomationProfileId(editSettings.profile) === 'gustavo_ecoprev';
+                          const preset = AUTOMATION_PROFILES.gustavo_ecoprev;
+                          return (
+                            <div
+                              className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
+                                isSelected
+                                  ? 'border-[#1d4c91] bg-[#edf4fd]'
+                                  : 'border-[#e1e8e3] bg-white'
+                              }`}
                             >
-                              Carregar no formulário
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSwitchingProfile}
-                              onClick={async () => {
-                                await handleSwitchProfile('gustavo');
-                                setIsSettingsOpen(false);
-                              }}
-                              className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Ativar agora
-                            </button>
-                          </div>
-                        </div>
+                              <div>
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-sm text-[#111815]">
+                                    {preset.cardTitle}
+                                  </span>
+                                  {isSelected && (
+                                    <span className="text-[10px] bg-[#1d4c91] text-white font-semibold px-2 py-0.5 rounded-full shrink-0">
+                                      ✓ Ativo
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
+                                  {preset.cardDescription}
+                                </p>
+                                <a
+                                  href={ECOPREV_URL}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1d4c91] hover:underline mt-2"
+                                >
+                                  <span>Abrir EcoPrev</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyProfilePresetToForm('gustavo_ecoprev')}
+                                  className="text-xs font-medium underline text-[#5e6e64] hover:text-[#1d4c91] cursor-pointer"
+                                >
+                                  Carregar no formulário
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSwitchingProfile}
+                                  onClick={async () => {
+                                    await handleSwitchProfile('gustavo_ecoprev');
+                                    setIsSettingsOpen(false);
+                                  }}
+                                  className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#1d4c91] hover:bg-[#163b73] text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  Ativar agora
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* Sérgio */}
-                        <div
-                          className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
-                            editSettings.profile === 'sergio'
-                              ? 'border-[#f0b040] bg-[#fdf6e7]'
-                              : 'border-[#e1e8e3] bg-white'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-sm text-[#111815]">
-                                Perfil Sérgio · Sal industrial
-                              </span>
-                              {editSettings.profile === 'sergio' && (
-                                <span className="text-[10px] bg-[#7a4b06] text-white font-semibold px-2 py-0.5 rounded-full">
-                                  ✓ Ativo
-                                </span>
-                              )}
+                        {(() => {
+                          const isSelected = resolveAutomationProfileId(editSettings.profile) === 'sergio';
+                          const preset = AUTOMATION_PROFILES.sergio;
+                          return (
+                            <div
+                              className={`p-4 rounded-[14px] border flex flex-col justify-between gap-3 ${
+                                isSelected
+                                  ? 'border-[#f0b040] bg-[#fdf6e7]'
+                                  : 'border-[#e1e8e3] bg-white'
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-sm text-[#111815]">
+                                    {preset.cardTitle}
+                                  </span>
+                                  {isSelected && (
+                                    <span className="text-[10px] bg-[#7a4b06] text-white font-semibold px-2 py-0.5 rounded-full shrink-0">
+                                      ✓ Ativo
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
+                                  {preset.cardDescription}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplyProfilePresetToForm('sergio')}
+                                  className="text-xs font-medium underline text-[#5e6e64] hover:text-[#7a4b06] cursor-pointer"
+                                >
+                                  Carregar no formulário
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSwitchingProfile}
+                                  onClick={async () => {
+                                    await handleSwitchProfile('sergio');
+                                    setIsSettingsOpen(false);
+                                  }}
+                                  className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#7a4b06] hover:bg-[#5e3804] text-white text-xs font-semibold cursor-pointer"
+                                >
+                                  Ativar agora
+                                </button>
+                              </div>
                             </div>
-                            <p className="text-xs text-[#5e6e64] mt-1 leading-relaxed">
-                              Indústrias químicas, laticínios, curtumes, frigoríficos e tratamento de água B2B.
-                            </p>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#e1e8e3]">
-                            <button
-                              type="button"
-                              onClick={() => handleApplyProfilePresetToForm('sergio')}
-                              className="text-xs font-medium underline text-[#5e6e64] hover:text-[#7a4b06] cursor-pointer"
-                            >
-                              Carregar no formulário
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSwitchingProfile}
-                              onClick={async () => {
-                                await handleSwitchProfile('sergio');
-                                setIsSettingsOpen(false);
-                              }}
-                              className="pt-btn min-h-[36px] px-3.5 py-1 rounded-[10px] bg-[#7a4b06] hover:bg-[#5e3804] text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Ativar agora
-                            </button>
-                          </div>
-                        </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -2772,19 +2870,42 @@ export function AutomationPanel({
                         className="w-full rounded-[12px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white p-3 text-[16px] sm:text-xs text-[#111815] leading-relaxed focus:outline-none"
                       />
 
-                      <div className="bg-[#0b141a] p-3.5 rounded-[14px] border border-[#0a3d2a]">
-                        <span className="text-[11px] font-medium text-[#8696a0] flex items-center gap-1.5 mb-2">
-                          <Smartphone className="w-3.5 h-3.5 text-[#7fe0b0]" /> Prévia WhatsApp (Clínica Sorriso · Sorocaba, SP)
-                        </span>
-                        <div className="bg-[#005c4b] text-[#e9edef] p-3 rounded-[12px] rounded-tr-none text-xs leading-relaxed">
-                          <p className="whitespace-pre-wrap">
-                            {(editSettings.initial_message_template || '')
-                              .replace(/\{empresa\}/g, 'Clínica Sorriso')
-                              .replace(/\{cidade\}/g, 'Sorocaba, SP')
-                              .replace(/\{segmento\}/g, 'Clínica Médica')}
-                          </p>
-                        </div>
-                      </div>
+                      {(() => {
+                        const previewProfile = resolveAutomationProfileId(editSettings.profile);
+                        const previewSample =
+                          previewProfile === 'gustavo_ecoprev'
+                            ? {
+                                empresa: 'Silva & Costa Advogados',
+                                cidade: 'São Paulo, SP',
+                                segmento: 'Direito Trabalhista',
+                              }
+                            : previewProfile === 'sergio'
+                              ? {
+                                  empresa: 'Laticínios Vale Verde',
+                                  cidade: 'Campinas, SP',
+                                  segmento: 'Laticínios',
+                                }
+                              : {
+                                  empresa: 'Clínica Sorriso',
+                                  cidade: 'Sorocaba, SP',
+                                  segmento: 'Clínica Médica',
+                                };
+                        return (
+                          <div className="bg-[#0b141a] p-3.5 rounded-[14px] border border-[#0a3d2a]">
+                            <span className="text-[11px] font-medium text-[#8696a0] flex items-center gap-1.5 mb-2">
+                              <Smartphone className="w-3.5 h-3.5 text-[#7fe0b0]" /> Prévia WhatsApp ({previewSample.empresa} · {previewSample.cidade})
+                            </span>
+                            <div className="bg-[#005c4b] text-[#e9edef] p-3 rounded-[12px] rounded-tr-none text-xs leading-relaxed">
+                              <p className="whitespace-pre-wrap">
+                                {(editSettings.initial_message_template || '')
+                                  .replace(/\{empresa\}/g, previewSample.empresa)
+                                  .replace(/\{cidade\}/g, previewSample.cidade)
+                                  .replace(/\{segmento\}/g, previewSample.segmento)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

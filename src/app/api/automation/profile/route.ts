@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { 
   getAutomationSettings, 
   switchAutomationProfile, 
-  AUTOMATION_PROFILES 
+  AUTOMATION_PROFILES,
+  isAutomationProfileId
 } from '@/lib/automation';
 
 export const dynamic = 'force-dynamic';
@@ -29,20 +30,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     const rawProfile = body.profile;
 
-    if (rawProfile !== 'gustavo' && rawProfile !== 'sergio') {
+    if (!isAutomationProfileId(rawProfile)) {
       return NextResponse.json(
-        { error: 'Perfil inválido. Opções disponíveis: "gustavo" ou "sergio"' },
+        { error: 'Perfil inválido. Opções disponíveis: "gustavo", "gustavo_ecoprev" ou "sergio"' },
         { status: 400 }
       );
     }
 
-    const profileId = rawProfile as 'gustavo' | 'sergio';
-
-    const updated = await switchAutomationProfile(profileId);
+    const updated = await switchAutomationProfile(rawProfile);
     return NextResponse.json({
       success: true,
-      active_profile: profileId,
-      profile_details: AUTOMATION_PROFILES[profileId],
+      active_profile: rawProfile,
+      profile_details: AUTOMATION_PROFILES[rawProfile],
       settings: updated
     }, {
       headers: { 'Cache-Control': 'no-store' }

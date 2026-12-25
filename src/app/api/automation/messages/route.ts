@@ -4,7 +4,8 @@ import {
   addAutomationMessage,
   getAutomationSettings,
   getAutomationLeads,
-  addAutomationLog
+  addAutomationLog,
+  resolveAutomationProfileId
 } from '@/lib/automation';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
 import { isSamePhone } from '@/lib/phone';
@@ -50,14 +51,14 @@ export async function POST(request: Request) {
     // Salva mensagem manual como enviada por humano
     const message = await addAutomationMessage(phone, 'outbound', 'human', content);
 
-    // Aprende automaticamente o estilo e resposta do operador humano (Gustavo / Sérgio)
+    // Aprende automaticamente o estilo e resposta do operador humano (Gustavo / EcoPrev / Sérgio)
     try {
       const [settings, leads] = await Promise.all([
         getAutomationSettings(),
         getAutomationLeads()
       ]);
       const matchedLead = leads.find(l => isSamePhone(l.phone, phone)) || null;
-      const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+      const activeProfile = resolveAutomationProfileId(settings.profile);
 
       await recordHumanTakeoverLearning({
         profile: activeProfile,

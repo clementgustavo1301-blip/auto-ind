@@ -6,6 +6,7 @@ import {
   AILearningSummary,
   AutomationLead,
   AutomationMessage,
+  AutomationProfileId,
   CityPerformanceStats,
   Lead,
   SegmentPerformanceStats
@@ -80,6 +81,55 @@ const GUSTAVO_QUERY_EXPANSIONS: Record<string, string[]> = {
     'Indústria e Fábrica',
     'Fornecedor de Equipamentos Comerciais',
     'Distribuidora de Produtos e Suprimentos'
+  ]
+};
+
+/**
+ * Dicionário de expansões inteligentes de busca para o perfil Gustavo EcoPrev (Direito Trabalhista)
+ * Focado em advogados e escritórios trabalhistas/previdenciários com potencial uso de perícia médica documental.
+ */
+const GUSTAVO_ECOPREV_QUERY_EXPANSIONS: Record<string, string[]> = {
+  'advogado trabalhista': [
+    'Advogado Trabalhista',
+    'Escritório de Advocacia Trabalhista',
+    'Advogado Especialista em Direito do Trabalho',
+    'Advocacia Trabalhista e Acidente de Trabalho',
+    'Advogado Trabalhista e Previdenciário'
+  ],
+  'escritorio de direito trabalhista': [
+    'Escritório de Direito Trabalhista',
+    'Sociedade de Advogados Trabalhistas',
+    'Escritório de Advocacia Trabalhista',
+    'Banca Trabalhista e Previdenciária',
+    'Advocacia Especializada em Direito do Trabalho'
+  ],
+  'advocacia trabalhista e previdenciaria': [
+    'Advocacia Trabalhista e Previdenciária',
+    'Advogado Previdenciário e Trabalhista',
+    'Escritório de Direito Previdenciário e INSS',
+    'Advocacia de Benefício por Incapacidade e Trabalhista',
+    'Advogado Especialista em INSS e Trabalho'
+  ],
+  'advogado de acidente de trabalho': [
+    'Advogado de Acidente de Trabalho',
+    'Advogado Doença Ocupacional',
+    'Advocacia Indenização Acidente de Trabalho',
+    'Escritório de Direito Trabalhista e Acidentes',
+    'Advogado Insalubridade Periculosidade e Acidente'
+  ],
+  'escritorio de advocacia trabalhista': [
+    'Escritório de Advocacia Trabalhista',
+    'Advogados Trabalhistas Especialistas',
+    'Escritório Jurídico Trabalhista',
+    'Sociedade de Advogados Direito do Trabalho',
+    'Advocacia Trabalhista e Reclamatória'
+  ],
+  'advocacia trabalhista empresarial': [
+    'Advocacia Trabalhista Empresarial',
+    'Advogado Trabalhista Patronal',
+    'Assessoria Jurídica Trabalhista para Empresas',
+    'Escritório Trabalhista Empresarial e Contencioso',
+    'Consultoria Jurídica Trabalhista'
   ]
 };
 
@@ -251,7 +301,7 @@ function extractDomainKeywords(lead: AutomationLead): string[] {
  * Registra aprendizado automático a partir de uma interação real com um cliente no WhatsApp
  */
 export async function recordClientInteractionLearning(params: {
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   lead: AutomationLead;
   incomingText: string;
   aiReply: string;
@@ -266,7 +316,13 @@ export async function recordClientInteractionLearning(params: {
   const state = await getAILearningState();
   state.totalInteractionsAnalyzed += 1;
 
-  const segment = lead.segment || (profile === 'sergio' ? 'Indústria' : 'Empresa Local');
+  const segment = lead.segment || (
+    profile === 'sergio'
+      ? 'Indústria'
+      : profile === 'gustavo_ecoprev'
+        ? 'Advocacia Trabalhista'
+        : 'Empresa Local'
+  );
   const segKey = `${profile}:${normalizeKey(segment)}`;
   const lastOutboundBeforeThis = [...history]
     .reverse()
@@ -282,7 +338,9 @@ export async function recordClientInteractionLearning(params: {
 
     const lesson = profile === 'sergio'
       ? `Conversão em ${segment} (${lead.city || 'BR'}): cliente respondeu "${trimmedIncoming.slice(0, 90)}" após abordagem sobre fornecimento de sal industrial.`
-      : `Conversão em ${segment} (${lead.city || 'BR'}): cliente demonstrou interesse ("${trimmedIncoming.slice(0, 90)}") após abordagem consultiva digital.`;
+      : profile === 'gustavo_ecoprev'
+        ? `Conversão em ${segment} (${lead.city || 'BR'}): cliente demonstrou interesse ("${trimmedIncoming.slice(0, 90)}") após apresentação do EcoPrev (perícia médica documental).`
+        : `Conversão em ${segment} (${lead.city || 'BR'}): cliente demonstrou interesse ("${trimmedIncoming.slice(0, 90)}") após abordagem consultiva digital.`;
 
     const isDuplicate = state.learnedInsights.some(
       i => i.type === 'winning_dialog' && normalizeKey(i.clientMessage) === normalizeKey(trimmedIncoming)
@@ -349,7 +407,7 @@ export async function recordClientInteractionLearning(params: {
     state.segmentBoosts[segKey] = (state.segmentBoosts[segKey] || 0) + 4;
     const isQuestion =
       trimmedIncoming.includes('?') ||
-      /\b(como|qual|quais|quanto|onde|quem|funciona|entrega|minimo|site|sistema|sal|tipo)\b/i.test(trimmedIncoming);
+      /\b(como|qual|quais|quanto|onde|quem|funciona|entrega|minimo|site|sistema|sal|tipo|laudo|parecer|pericia|perito|ecoprev|ecoclinic|prazo|valor|preco|plano|cid|nexo|credenciamento)\b/i.test(trimmedIncoming);
 
     if (isQuestion && trimmedIncoming.length >= 8) {
       const isDuplicateQ = state.learnedInsights.some(
@@ -380,7 +438,7 @@ export async function recordClientInteractionLearning(params: {
  * Isso faz a IA imitar cada vez mais o vocabulário, a abordagem e o jeito real do operador atender.
  */
 export async function recordHumanTakeoverLearning(params: {
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   lead?: AutomationLead | null;
   humanMessage: string;
   recentMessages: AutomationMessage[];
@@ -394,7 +452,13 @@ export async function recordHumanTakeoverLearning(params: {
     .find(m => m.direction === 'inbound')?.content || 'Cliente demonstrou interesse / iniciou conversa';
 
   const state = await getAILearningState();
-  const segment = lead?.segment || (profile === 'sergio' ? 'Indústria' : 'Geral');
+  const segment = lead?.segment || (
+    profile === 'sergio'
+      ? 'Indústria'
+      : profile === 'gustavo_ecoprev'
+        ? 'Advocacia Trabalhista'
+        : 'Geral'
+  );
 
   const alreadyRecorded = state.humanStyleExamples.some(
     ex => normalizeKey(ex.humanReply) === normalizeKey(cleanHuman)
@@ -432,7 +496,7 @@ export async function recordHumanTakeoverLearning(params: {
  * Permite ao operador ensinar uma diretriz ou regra permanente para a IA direto pelo painel
  */
 export async function addCustomLearnedRule(params: {
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   segment?: string;
   lesson: string;
   effectiveResponse?: string;
@@ -475,7 +539,7 @@ export async function deleteLearnedInsight(id: string): Promise<boolean> {
  * Constrói o bloco de Memória Evolutiva e Few-Shot Learning para injetar no prompt da IA (Gemini/OpenAI)
  */
 export async function buildEvolutionaryPromptContext(
-  profile: 'gustavo' | 'sergio',
+  profile: AutomationProfileId,
   lead: AutomationLead
 ): Promise<string> {
   const state = await getAILearningState();
@@ -549,14 +613,18 @@ export async function buildEvolutionaryPromptContext(
  * avançando o cursor automaticamente para que a mineração explore sub-nichos ricos sem se repetir.
  */
 export async function expandSmartSearchQuery(
-  profile: 'gustavo' | 'sergio',
+  profile: AutomationProfileId,
   baseSegment: string,
   city: string,
   advanceCursor = true
 ): Promise<{ expandedQuery: string; variantIndex: number; totalVariants: number }> {
   const state = await getAILearningState();
   const normSeg = normalizeKey(baseSegment);
-  const dictionary = profile === 'sergio' ? SERGIO_QUERY_EXPANSIONS : GUSTAVO_QUERY_EXPANSIONS;
+  const dictionary = profile === 'sergio'
+    ? SERGIO_QUERY_EXPANSIONS
+    : profile === 'gustavo_ecoprev'
+      ? GUSTAVO_ECOPREV_QUERY_EXPANSIONS
+      : GUSTAVO_QUERY_EXPANSIONS;
 
   let variants: string[] | undefined = dictionary[normSeg];
 
@@ -575,12 +643,19 @@ export async function expandSmartSearchQuery(
           `${baseSegment} Industrial`,
           `Beneficiamento e ${baseSegment}`
         ]
-      : [
-          baseSegment,
-          `Empresa de ${baseSegment}`,
-          `Especialista em ${baseSegment}`,
-          `Serviços de ${baseSegment}`
-        ];
+      : profile === 'gustavo_ecoprev'
+        ? [
+            baseSegment,
+            `Escritório de ${baseSegment}`,
+            `Advogado especialista em ${baseSegment}`,
+            `Advocacia ${baseSegment}`
+          ]
+        : [
+            baseSegment,
+            `Empresa de ${baseSegment}`,
+            `Especialista em ${baseSegment}`,
+            `Serviços de ${baseSegment}`
+          ];
   }
 
   const cursorKey = `${profile}|${normSeg}|${normalizeKey(city)}`;
@@ -605,7 +680,7 @@ export async function expandSmartSearchQuery(
  * para aprender quais combinações (segmento + cidade) estão saturadas e quais são minas de ouro.
  */
 export async function recordMiningOutcome(params: {
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   segment: string;
   city: string;
   freshLeadsFound: number;
@@ -635,7 +710,7 @@ export async function recordMiningOutcome(params: {
  * Calcula estatísticas reais de conversão por Segmento e por Cidade para guiar a mineração adaptativa
  */
 export async function computeAdaptivePerformance(
-  profile: 'gustavo' | 'sergio',
+  profile: AutomationProfileId,
   leads: AutomationLead[],
   configuredSegments: string[],
   configuredCities: string[]
@@ -715,7 +790,7 @@ export async function computeAdaptivePerformance(
  * para a mineração automática do Sal ou do Gustavo.
  */
 export async function selectNextSmartMiningTarget(params: {
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   segments: string[];
   cities: string[];
   leads: AutomationLead[];
@@ -855,6 +930,51 @@ export function computeAdaptiveGustavoScore(lead: Lead, state?: AILearningState)
 }
 
 /**
+ * Calcula o Score de Fit para o perfil Gustavo EcoPrev (Advogados e Escritórios Trabalhistas/Previdenciários)
+ * Não penaliza escritórios com site próprio — escritórios estruturados são leads prioritários para o EcoPrev.
+ */
+export function computeAdaptiveEcoPrevScore(lead: Lead, state?: AILearningState): number {
+  let score = 0;
+  const text = normalizeKey(`${lead.name} ${lead.category}`);
+
+  const laborKeywords = [
+    'trabalhist', 'trabalho', 'previdenci', 'inss', 'acidente', 'ocupacional', 'perici'
+  ];
+  const legalKeywords = [
+    'advocacia', 'advogado', 'advogada', 'juridic', 'escritorio', 'sociedade de advogados', 'direito'
+  ];
+  const noiseKeywords = [
+    'restaurante', 'oficina', 'mercado', 'padaria', 'farmacia', 'academia',
+    'barbearia', 'salao', 'veterinaria', 'hotel', 'pousada', 'imobiliaria', 'clinica odontolog'
+  ];
+
+  const hasLabor = laborKeywords.some(kw => text.includes(kw));
+  const hasLegal = legalKeywords.some(kw => text.includes(kw));
+
+  if (hasLabor) score += 35;
+  if (hasLegal) score += 25;
+  if (lead.whatsapp) score += 25;
+  if (lead.website) score += 10;
+  if (lead.instagram) score += 5;
+
+  if (!hasLabor && !hasLegal && noiseKeywords.some(kw => text.includes(kw))) {
+    score -= 35;
+  }
+
+  if (state) {
+    const segBoost = state.segmentBoosts[`gustavo_ecoprev:${normalizeKey(lead.category)}`] || 0;
+    score += Math.max(-15, Math.min(20, segBoost));
+    for (const word of text.split(' ')) {
+      if (word.length >= 4 && state.keywordBoosts[`gustavo_ecoprev:${word}`]) {
+        score += Math.max(-10, Math.min(15, state.keywordBoosts[`gustavo_ecoprev:${word}`]));
+      }
+    }
+  }
+
+  return Math.max(0, Math.min(100, score));
+}
+
+/**
  * Calcula o ajuste dinâmico de Score para a mineração de Sal Industrial (Sérgio)
  * baseado no histórico real de indústrias que qualificaram vs indústrias que disseram não usar sal.
  */
@@ -878,7 +998,7 @@ export function computeAdaptiveSaltBoost(textToAnalyze: string, state?: AILearni
  * Gera o resumo executivo completo do Cérebro da IA & Inteligência de Mineração para exibir no Painel
  */
 export async function getAILearningSummary(
-  profile: 'gustavo' | 'sergio',
+  profile: AutomationProfileId,
   leads: AutomationLead[],
   configuredSegments: string[],
   configuredCities: string[]

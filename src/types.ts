@@ -30,6 +30,7 @@ export interface IndustrialLead extends Lead {
 
 export type AutomationLeadStatus = 'pending' | 'sent' | 'chatting' | 'qualified' | 'disqualified' | 'no_reply';
 export type InterestLevel = 'high' | 'medium' | 'none' | 'unknown';
+export type AutomationProfileId = 'gustavo' | 'gustavo_ecoprev' | 'sergio';
 
 export interface AutomationSettings {
   id?: string;
@@ -47,7 +48,7 @@ export interface AutomationSettings {
   ai_api_key?: string;
   ai_model?: string;
   ai_prompt?: string;
-  profile?: 'gustavo' | 'sergio' | 'custom';
+  profile?: AutomationProfileId | 'custom';
   excluded_phones?: string[];
 }
 
@@ -97,7 +98,7 @@ export interface AutomationMetrics {
 
 export interface AILearnedInsight {
   id: string;
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   type: 'winning_dialog' | 'objection_pattern' | 'human_style' | 'segment_insight' | 'custom_rule';
   segment: string;
   city?: string;
@@ -110,7 +111,7 @@ export interface AILearnedInsight {
 
 export interface SegmentPerformanceStats {
   segment: string;
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   minedCount: number;
   dispatchedCount: number;
   repliedCount: number;
@@ -123,7 +124,7 @@ export interface SegmentPerformanceStats {
 
 export interface CityPerformanceStats {
   city: string;
-  profile: 'gustavo' | 'sergio';
+  profile: AutomationProfileId;
   dispatchedCount: number;
   repliedCount: number;
   qualifiedCount: number;
@@ -135,7 +136,7 @@ export interface AILearningState {
   learnedInsights: AILearnedInsight[];
   humanStyleExamples: Array<{
     id: string;
-    profile: 'gustavo' | 'sergio';
+    profile: AutomationProfileId;
     segment: string;
     leadQuestion: string;
     humanReply: string;
@@ -159,7 +160,7 @@ export interface AILearningSummary {
   topSegments: SegmentPerformanceStats[];
   topCities: CityPerformanceStats[];
   activeQueryExpansions: Array<{
-    profile: 'gustavo' | 'sergio';
+    profile: AutomationProfileId;
     baseSegment: string;
     nextExpandedQuery: string;
     variantIndex: number;

@@ -19,6 +19,7 @@ const QUICK_NICHES = [
   'Odontologia',
   'Restaurantes',
   'Advocacia',
+  'Advocacia Trabalhista',
   'Academias',
   'Oficinas Mecânicas',
   'Imobiliárias',

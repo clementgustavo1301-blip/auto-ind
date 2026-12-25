@@ -9,7 +9,8 @@ import {
   getCurrentlyTyping,
   setCurrentlyTyping,
   ensureAutomationWorkerRunning,
-  checkAndDisqualifyInactiveLeads
+  checkAndDisqualifyInactiveLeads,
+  resolveAutomationProfileId
 } from '@/lib/automation';
 import { getWhatsAppQueue, getWhatsAppStatus, setDetectedAppOrigin, updateWhatsAppConfig } from '@/lib/whatsapp';
 import { isSamePhone } from '@/lib/phone';
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
 
     const nextSchedule = calculateNextDispatchSchedule(settings, leads, metrics);
     const currentlyTyping = getCurrentlyTyping();
-    const activeProfile: 'gustavo' | 'sergio' = settings?.profile === 'sergio' ? 'sergio' : 'gustavo';
+    const activeProfile = resolveAutomationProfileId(settings?.profile);
     const aiLearning = await getAILearningSummary(
       activeProfile,
       leads,

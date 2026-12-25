@@ -16,6 +16,7 @@ import {
 } from '@/components/charts/PortalCharts';
 import { nomeProprio, pluralizar } from '@/lib/formatters';
 import { formatPhoneDisplay } from '@/lib/phone';
+import { AUTOMATION_PROFILES, resolveAutomationProfileId } from '@/lib/automationProfiles';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 
 export type PortalTabId = 'overview' | 'local' | 'industries' | 'campaign' | 'automation';
@@ -451,7 +452,7 @@ export function OverviewPanel({
                   {settings?.is_active ? 'Piloto automático ativo' : 'Piloto automático pausado'}
                 </span>
                 <span className="text-[12px] text-white/75">
-                  Perfil {settings?.profile === 'sergio' ? 'Sérgio · Sal Industrial' : 'Gustavo · Sites e SEO'}
+                  Perfil {AUTOMATION_PROFILES[resolveAutomationProfileId(settings?.profile)].shortLabel}
                 </span>
               </div>
 

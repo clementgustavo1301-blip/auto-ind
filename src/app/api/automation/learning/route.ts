@@ -4,7 +4,13 @@ import {
   deleteLearnedInsight,
   getAILearningSummary
 } from '@/lib/aiLearning';
-import { getAutomationLeads, getAutomationSettings, addAutomationLog } from '@/lib/automation';
+import {
+  getAutomationLeads,
+  getAutomationSettings,
+  addAutomationLog,
+  isAutomationProfileId,
+  resolveAutomationProfileId
+} from '@/lib/automation';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +20,7 @@ export async function GET() {
       getAutomationSettings(),
       getAutomationLeads()
     ]);
-    const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+    const activeProfile = resolveAutomationProfileId(settings.profile);
     const summary = await getAILearningSummary(
       activeProfile,
       leads,
@@ -44,10 +50,9 @@ export async function POST(request: Request) {
     }
 
     const settings = await getAutomationSettings();
-    const activeProfile: 'gustavo' | 'sergio' =
-      profile === 'sergio' || (profile !== 'gustavo' && settings.profile === 'sergio')
-        ? 'sergio'
-        : 'gustavo';
+    const activeProfile = isAutomationProfileId(profile)
+      ? profile
+      : resolveAutomationProfileId(settings.profile);
 
     const insight = await addCustomLearnedRule({
       profile: activeProfile,
@@ -90,7 +95,7 @@ export async function DELETE(request: Request) {
       getAutomationSettings(),
       getAutomationLeads()
     ]);
-    const activeProfile: 'gustavo' | 'sergio' = settings.profile === 'sergio' ? 'sergio' : 'gustavo';
+    const activeProfile = resolveAutomationProfileId(settings.profile);
     const summary = await getAILearningSummary(
       activeProfile,
       leads,
