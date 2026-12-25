@@ -1,4 +1,4 @@
-import { AutomationLeadStatus } from '@/types';
+import { AutomationLeadStatus, InterestLevel } from '@/types';
 
 const PREPOSICOES_LOWER = new Set([
   'da',
@@ -215,6 +215,43 @@ export function getAutomationStatusVisual(
     tinta: '#8b3b14',
     borda: '#f5d2be',
   };
+}
+
+export function getInterestLevelVisual(level?: InterestLevel): {
+  simbolo: string;
+  rotulo: string;
+  fundo: string;
+  tinta: string;
+  borda: string;
+} | null {
+  switch (level) {
+    case 'high':
+      return {
+        simbolo: '●',
+        rotulo: 'Quente',
+        fundo: '#e3f1e8',
+        tinta: '#0a3d2a',
+        borda: '#b8dec9',
+      };
+    case 'medium':
+      return {
+        simbolo: '◐',
+        rotulo: 'Morno',
+        fundo: '#fdf6e7',
+        tinta: '#7a4b06',
+        borda: '#f2d9a2',
+      };
+    case 'low':
+      return {
+        simbolo: '○',
+        rotulo: 'Frio',
+        fundo: '#edf4fd',
+        tinta: '#1d4c91',
+        borda: '#c9ddf8',
+      };
+    default:
+      return null;
+  }
 }
 
 export function getCampaignStatusVisual(

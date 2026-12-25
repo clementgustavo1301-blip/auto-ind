@@ -29,7 +29,7 @@ export interface IndustrialLead extends Lead {
 }
 
 export type AutomationLeadStatus = 'pending' | 'sent' | 'chatting' | 'qualified' | 'disqualified' | 'no_reply';
-export type InterestLevel = 'high' | 'medium' | 'none' | 'unknown';
+export type InterestLevel = 'high' | 'medium' | 'low' | 'none' | 'unknown';
 export type AutomationProfileId = 'gustavo' | 'gustavo_ecoprev' | 'sergio';
 
 export interface AutomationSettings {

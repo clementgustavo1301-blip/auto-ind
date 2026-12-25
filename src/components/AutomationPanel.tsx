@@ -43,6 +43,7 @@ import {
   AutomationMessage,
   AutomationLeadStatus,
   AutomationProfileId,
+  InterestLevel,
   AILearningSummary,
   Lead,
   IndustrialLead,
@@ -59,6 +60,7 @@ import { CopyButton } from '@/components/ui/CopyButton';
 import { BarrasRankingSvg } from '@/components/charts/PortalCharts';
 import {
   getAutomationStatusVisual,
+  getInterestLevelVisual,
   nomeProprio,
   pluralizar,
 } from '@/lib/formatters';
@@ -366,6 +368,9 @@ export function AutomationPanel({
     if (matched) setSelectedLeadForChat(matched);
   }, [focusQualifiedPhone, leads]);
 
+  const lastChatMetaRef = useRef<{ phone: string; count: number }>({ phone: '', count: 0 });
+  const selectedChatPhone = selectedLeadForChat?.phone || null;
+
   const fetchLeadMessages = useCallback(async (phone: string) => {
     try {
       const res = await fetch(`/api/automation/messages?phone=${encodeURIComponent(phone)}`, {
@@ -373,10 +378,27 @@ export function AutomationPanel({
       });
       if (res.ok) {
         const data = await res.json();
-        setChatMessages(data.messages || []);
-        setTimeout(() => {
-          chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-        }, 80);
+        const rawList: AutomationMessage[] = Array.isArray(data.messages) ? data.messages : [];
+        const seenIds = new Set<string>();
+        const cleanList = rawList.filter((m) => {
+          if (!m || !m.id) return false;
+          if (seenIds.has(m.id)) return false;
+          seenIds.add(m.id);
+          return true;
+        });
+
+        setChatMessages(cleanList);
+
+        const prevMeta = lastChatMetaRef.current;
+        const switchedChat = prevMeta.phone !== phone;
+        const hasNewMessages = cleanList.length > prevMeta.count;
+        lastChatMetaRef.current = { phone, count: cleanList.length };
+
+        if (switchedChat || hasNewMessages) {
+          setTimeout(() => {
+            chatBottomRef.current?.scrollIntoView({ behavior: switchedChat ? 'auto' : 'smooth' });
+          }, 80);
+        }
       }
     } catch {
       // silencioso
@@ -384,11 +406,14 @@ export function AutomationPanel({
   }, []);
 
   useEffect(() => {
-    if (!selectedLeadForChat) return;
-    fetchLeadMessages(selectedLeadForChat.phone);
-    const interval = setInterval(() => fetchLeadMessages(selectedLeadForChat.phone), 4000);
+    if (!selectedChatPhone) {
+      lastChatMetaRef.current = { phone: '', count: 0 };
+      return;
+    }
+    fetchLeadMessages(selectedChatPhone);
+    const interval = setInterval(() => fetchLeadMessages(selectedChatPhone), 4000);
     return () => clearInterval(interval);
-  }, [selectedLeadForChat, fetchLeadMessages]);
+  }, [selectedChatPhone, fetchLeadMessages]);
 
   // Contagem regressiva local
   useEffect(() => {
@@ -668,6 +693,7 @@ export function AutomationPanel({
         body: JSON.stringify({
           phone: recordReplyForm.phone.trim(),
           message: recordReplyForm.message.trim(),
+          simulated: true,
         }),
       });
       const data = await res.json();
@@ -833,6 +859,47 @@ export function AutomationPanel({
       }
     } catch {
       toast({ title: 'Erro ao alterar controle da conversa', variant: 'error' });
+    }
+  };
+
+  const handleReclassifyLead = async (
+    lead: AutomationLead,
+    nextStatus: AutomationLeadStatus,
+    nextInterest: InterestLevel,
+    label: string
+  ) => {
+    soundEngine.playMechanicalClick('secondary');
+    try {
+      const res = await fetch('/api/automation/leads', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: lead.id,
+          phone: lead.phone,
+          status: nextStatus,
+          interest_level: nextInterest,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.lead) {
+        const updatedLead: AutomationLead = data.lead;
+        setLeads((prev) =>
+          prev.map((l) => (l.id === lead.id || isSamePhone(l.phone, lead.phone) ? updatedLead : l))
+        );
+        if (selectedLeadForChat && (selectedLeadForChat.id === lead.id || isSamePhone(selectedLeadForChat.phone, lead.phone))) {
+          setSelectedLeadForChat(updatedLead);
+        }
+        toast({
+          title: `Lead classificado como ${label}`,
+          description: `${nomeProprio(lead.company_name)} atualizado no pipeline.`,
+          variant: 'success',
+        });
+        notifyTelemetryRefresh();
+      } else {
+        toast({ title: 'Erro ao classificar lead', description: data.error, variant: 'error' });
+      }
+    } catch {
+      toast({ title: 'Falha de conexão ao classificar lead', variant: 'error' });
     }
   };
 
@@ -1854,6 +1921,9 @@ export function AutomationPanel({
                   isQualified,
                   hasReplied,
                 });
+                const interestVisual = !isDisq && (hasReplied || isQualified)
+                  ? getInterestLevelVisual(lead.interest_level)
+                  : null;
 
                 const displayCompany = nomeProprio(lead.company_name);
                 const timestampRaw = lead.last_reply_at || lead.dispatched_at || lead.created_at;
@@ -1891,19 +1961,34 @@ export function AutomationPanel({
                           </div>
                         </div>
 
-                        <span
-                          style={{
-                            backgroundColor: visual.fundo,
-                            color: visual.tinta,
-                            borderColor: visual.borda,
-                          }}
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
-                            isBeingTyped ? 'animate-typing-border-pulse' : ''
-                          }`}
-                        >
-                          <span aria-hidden="true">{visual.icone}</span>
-                          <span>{visual.rotulo}</span>
-                        </span>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            style={{
+                              backgroundColor: visual.fundo,
+                              color: visual.tinta,
+                              borderColor: visual.borda,
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1 ${
+                              isBeingTyped ? 'animate-typing-border-pulse' : ''
+                            }`}
+                          >
+                            <span aria-hidden="true">{visual.icone}</span>
+                            <span>{visual.rotulo}</span>
+                          </span>
+                          {interestVisual && (
+                            <span
+                              style={{
+                                backgroundColor: interestVisual.fundo,
+                                color: interestVisual.tinta,
+                                borderColor: interestVisual.borda,
+                              }}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1"
+                            >
+                              <span aria-hidden="true">{interestVisual.simbolo}</span>
+                              <span>{interestVisual.rotulo}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Telefone + Cópia 1-Clique + Timestamp semântico */}
@@ -2159,6 +2244,79 @@ export function AutomationPanel({
                   >
                     <X className="w-4 h-4" />
                   </button>
+                </div>
+              </div>
+
+              {/* Barra de Classificação Rápida do Lead */}
+              <div className="px-4 py-2 bg-white border-b border-[#e1e8e3] flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-semibold text-[#5e6e64]">
+                  Classificação:
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      {
+                        id: 'frio',
+                        label: '○ Frio',
+                        status: 'chatting' as AutomationLeadStatus,
+                        interest: 'low' as InterestLevel,
+                        isActive:
+                          selectedLeadForChat.status === 'chatting' &&
+                          selectedLeadForChat.interest_level === 'low',
+                        activeClass: 'bg-[#edf4fd] text-[#1d4c91] border-[#1d4c91]',
+                      },
+                      {
+                        id: 'morno',
+                        label: '◐ Morno',
+                        status: 'chatting' as AutomationLeadStatus,
+                        interest: 'medium' as InterestLevel,
+                        isActive:
+                          selectedLeadForChat.status === 'chatting' &&
+                          selectedLeadForChat.interest_level !== 'low',
+                        activeClass: 'bg-[#fdf6e7] text-[#7a4b06] border-[#f0b040]',
+                      },
+                      {
+                        id: 'qualificado',
+                        label: '✓ Qualificado',
+                        status: 'qualified' as AutomationLeadStatus,
+                        interest: 'high' as InterestLevel,
+                        isActive:
+                          selectedLeadForChat.status === 'qualified' ||
+                          selectedLeadForChat.interest_level === 'high',
+                        activeClass: 'bg-[#e3f1e8] text-[#0a3d2a] border-[#0f6b43]',
+                      },
+                      {
+                        id: 'desqualificado',
+                        label: '– Sem interesse',
+                        status: 'disqualified' as AutomationLeadStatus,
+                        interest: 'none' as InterestLevel,
+                        isActive:
+                          selectedLeadForChat.status === 'disqualified' ||
+                          selectedLeadForChat.interest_level === 'none',
+                        activeClass: 'bg-[#eef3f0] text-[#4f5d55] border-[#94a39a]',
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        handleReclassifyLead(
+                          selectedLeadForChat,
+                          opt.status,
+                          opt.interest,
+                          opt.label.replace(/^[○◐✓–]\s*/, '')
+                        )
+                      }
+                      className={`pt-btn min-h-[30px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        opt.isActive
+                          ? opt.activeClass
+                          : 'bg-[#f6f9f7] text-[#5e6e64] border-[#e1e8e3] hover:border-[#0f6b43] hover:text-[#111815]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

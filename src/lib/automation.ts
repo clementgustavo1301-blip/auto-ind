@@ -883,22 +883,150 @@ export async function checkAndDisqualifyInactiveLeads(): Promise<number> {
   return disqualifiedCount;
 }
 
+function normalizeMessageKey(text: string): string {
+  return (text || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
 /**
- * Registra uma mensagem na thread de conversa
+ * Remove duplicatas consecutivas/quase-simultâneas da thread de conversa
+ * (protege tanto a visualização no app quanto o contexto enviado para a IA).
+ */
+export function deduplicateMessageThread(messages: AutomationMessage[]): AutomationMessage[] {
+  if (!Array.isArray(messages) || messages.length <= 1) return messages || [];
+
+  const sorted = [...messages].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+
+  const result: AutomationMessage[] = [];
+  const seenIds = new Set<string>();
+
+  for (const msg of sorted) {
+    if (!msg) continue;
+    if (msg.id && seenIds.has(msg.id)) continue;
+
+    const normContent = normalizeMessageKey(msg.content);
+    const msgTime = new Date(msg.created_at).getTime();
+
+    if (normContent) {
+      let isDup = false;
+      for (let i = result.length - 1; i >= 0; i--) {
+        const prev = result[i];
+        const prevTime = new Date(prev.created_at).getTime();
+        const deltaMs = Math.abs(msgTime - prevTime);
+
+        if (prev.direction === msg.direction && prev.sender === msg.sender && normalizeMessageKey(prev.content) === normContent) {
+          // Mesmo sentido + mesmo conteúdo:
+          // - Sem resposta intermediária (mesmo turno): colapsa duplicatas em até 10 min (inbound) ou 30s (outbound)
+          // - Com resposta intermediária: colapsa corridas webhook+polling muito próximas (<= 10s) ou frases longas idênticas (<= 60s),
+          //   preservando respostas curtas legítimas em turnos distintos (ex: "Sim" -> IA pergunta -> "Sim").
+          const hasOppositeBetween = result.slice(i + 1).some(m => m.direction !== msg.direction);
+          if (!hasOppositeBetween && deltaMs <= (msg.direction === 'inbound' ? 10 * 60 * 1000 : 30 * 1000)) {
+            isDup = true;
+            break;
+          }
+          if (msg.direction === 'inbound' && (deltaMs <= 10 * 1000 || (normContent.length > 18 && deltaMs <= 60 * 1000))) {
+            isDup = true;
+            break;
+          }
+        }
+
+        // Não precisa varrer mensagens muito antigas (> 10 min)
+        if (deltaMs > 10 * 60 * 1000) break;
+      }
+
+      if (isDup) continue;
+    }
+
+    if (msg.id) seenIds.add(msg.id);
+    result.push(msg);
+  }
+
+  return result;
+}
+
+/**
+ * Registra uma mensagem na thread de conversa com trava anti-duplicidade em memória e no banco
  */
 export async function addAutomationMessage(
   leadPhone: string,
   direction: 'inbound' | 'outbound',
   sender: 'lead' | 'ai' | 'human',
-  content: string
+  content: string,
+  options?: { skipDedup?: boolean }
 ): Promise<AutomationMessage> {
   const normalizedPhone = toDialablePhone(leadPhone);
+  const trimmedContent = (content || '').trim();
+  const normContent = normalizeMessageKey(trimmedContent);
+  const nowMs = Date.now();
+
+  if (!options?.skipDedup && normContent) {
+    // 1. Checagem rápida em memória
+    const recentLocal = inMemoryMessages
+      .filter(m => isSamePhone(m.lead_phone, leadPhone))
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 6);
+
+    for (let i = 0; i < recentLocal.length; i++) {
+      const m = recentLocal[i];
+      const deltaMs = nowMs - new Date(m.created_at).getTime();
+      if (m.direction === direction && m.sender === sender && normalizeMessageKey(m.content) === normContent) {
+        const isLatestWithoutReply = i === 0 && direction === 'inbound' && deltaMs < 10 * 60 * 1000;
+        const isTightWindow =
+          direction === 'outbound'
+            ? deltaMs < 15 * 1000
+            : deltaMs < 8 * 1000 || (normContent.length > 18 && deltaMs < 45 * 1000);
+        if (isLatestWithoutReply || isTightWindow) {
+          return m;
+        }
+      }
+    }
+
+    // 2. Checagem no Supabase (impede duplicação entre instâncias serverless concorrentes na Vercel)
+    if (supabase) {
+      try {
+        const digits = cleanPhoneDigits(leadPhone);
+        const { data: recentDb } = await supabase
+          .from('automation_messages')
+          .select('*')
+          .or(`lead_phone.eq.${normalizedPhone},lead_phone.eq.${leadPhone},lead_phone.eq.+${digits},lead_phone.eq.${digits}`)
+          .order('created_at', { ascending: false })
+          .limit(6);
+
+        if (Array.isArray(recentDb) && recentDb.length > 0) {
+          const rows = recentDb as AutomationMessage[];
+          for (let i = 0; i < rows.length; i++) {
+            const m = rows[i];
+            const deltaMs = nowMs - new Date(m.created_at).getTime();
+            if (m.direction === direction && m.sender === sender && normalizeMessageKey(m.content) === normContent) {
+              const isLatestWithoutReply = i === 0 && direction === 'inbound' && deltaMs < 10 * 60 * 1000;
+              const isTightWindow =
+                direction === 'outbound'
+                  ? deltaMs < 15 * 1000
+                  : deltaMs < 8 * 1000 || (normContent.length > 18 && deltaMs < 45 * 1000);
+              if (isLatestWithoutReply || isTightWindow) {
+                return m;
+              }
+            }
+          }
+        }
+      } catch {
+        // Continua se falhar leitura
+      }
+    }
+  }
+
   const msg: AutomationMessage = {
     id: randomUUID(),
     lead_phone: normalizedPhone,
     direction,
     sender,
-    content,
+    content: trimmedContent,
     created_at: new Date().toISOString()
   };
 
@@ -906,12 +1034,22 @@ export async function addAutomationMessage(
 
   if (supabase) {
     try {
-      await supabase.from('automation_messages').insert([{
-        lead_phone: normalizedPhone,
-        direction,
-        sender,
-        content
-      }]);
+      const { data: inserted } = await supabase
+        .from('automation_messages')
+        .insert([{
+          lead_phone: normalizedPhone,
+          direction,
+          sender,
+          content: trimmedContent
+        }])
+        .select('*')
+        .maybeSingle();
+
+      if (inserted && (inserted as AutomationMessage).id) {
+        const dbMsg = inserted as AutomationMessage;
+        msg.id = dbMsg.id;
+        msg.created_at = dbMsg.created_at || msg.created_at;
+      }
     } catch (e) {
       // Fallback
     }
@@ -921,7 +1059,7 @@ export async function addAutomationMessage(
 }
 
 /**
- * Obtém mensagens trocadas com um lead específico
+ * Obtém mensagens trocadas com um lead específico (já deduplicadas cronologicamente)
  */
 export async function getAutomationMessages(leadPhone: string): Promise<AutomationMessage[]> {
   const normalizedPhone = toDialablePhone(leadPhone);
@@ -937,16 +1075,16 @@ export async function getAutomationMessages(leadPhone: string): Promise<Automati
         .order('created_at', { ascending: true });
 
       if (!error && data && data.length > 0) {
-        return data as AutomationMessage[];
+        return deduplicateMessageThread(data as AutomationMessage[]);
       }
     } catch (e) {
       // Fallback
     }
   }
 
-  return inMemoryMessages
-    .filter(m => isSamePhone(m.lead_phone, leadPhone))
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  return deduplicateMessageThread(
+    inMemoryMessages.filter(m => isSamePhone(m.lead_phone, leadPhone))
+  );
 }
 
 const BRAZIL_TZ = 'America/Sao_Paulo';

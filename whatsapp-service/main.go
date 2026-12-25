@@ -1694,6 +1694,21 @@ func (s *ServiceManager) getWebhookTargetURLs() []string {
 	return urls
 }
 
+func (s *ServiceManager) removeInboundByID(targetID string) {
+	if targetID == "" {
+		return
+	}
+	s.inboundMu.Lock()
+	filtered := make([]InboundMessage, 0, len(s.inboundMessages))
+	for _, m := range s.inboundMessages {
+		if m.ID != targetID {
+			filtered = append(filtered, m)
+		}
+	}
+	s.inboundMessages = filtered
+	s.inboundMu.Unlock()
+}
+
 func (s *ServiceManager) handleEvent(rawEvt any) {
 	switch evt := rawEvt.(type) {
 	case *events.Connected:
@@ -1741,6 +1756,11 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 			return
 		}
 
+		// Ignora mensagens antigas de sincronização de histórico ao reconectar (> 10 min)
+		if !evt.Info.Timestamp.IsZero() && time.Since(evt.Info.Timestamp) > 10*time.Minute {
+			return
+		}
+
 		text := strings.TrimSpace(extractMessageText(evt.Message))
 		if text == "" {
 			return
@@ -1771,6 +1791,7 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 			msgID = fmt.Sprintf("inb_%d", time.Now().UnixNano())
 		}
 
+		receivedAt := time.Now().UTC()
 		log.Printf("📩 [WhatsApp Inbound] Mensagem recebida de %s (ID: %s, PushName: %s, Sender: %s, Chat: %s): %s",
 			senderPhone, msgID, evt.Info.PushName, evt.Info.Sender, evt.Info.Chat, text)
 
@@ -1780,7 +1801,7 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 			ID:        msgID,
 			Phone:     senderPhone,
 			Message:   text,
-			Timestamp: time.Now(),
+			Timestamp: receivedAt,
 			PushName:  evt.Info.PushName,
 			SenderJID: evt.Info.Sender.String(),
 			ChatJID:   evt.Info.Chat.String(),
@@ -1791,10 +1812,12 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 		s.inboundMu.Unlock()
 
 		webhookTargets := s.getWebhookTargetURLs()
-		go func(phone, msgText, pushName, senderJID, chatJID string, targets []string) {
+		go func(id, phone, msgText, ts, pushName, senderJID, chatJID string, targets []string) {
 			payload, err := json.Marshal(map[string]string{
+				"id":         id,
 				"phone":      phone,
 				"message":    msgText,
+				"timestamp":  ts,
 				"push_name":  pushName,
 				"sender_jid": senderJID,
 				"chat_jid":   chatJID,
@@ -1803,7 +1826,8 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 				return
 			}
 
-			client := &http.Client{Timeout: 6 * time.Second}
+			// Timeout longo (50s) evita retry duplicado em URLs secundárias enquanto a IA responde e envia balões
+			client := &http.Client{Timeout: 50 * time.Second}
 			for _, url := range targets {
 				req, err := http.NewRequest("POST", url, bytes.NewBuffer(payload))
 				if err != nil {
@@ -1817,13 +1841,15 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 				}
 				_ = resp.Body.Close()
 				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-					log.Printf("📨 [Webhook] Mensagem de %s entregue com sucesso ao webhook %s (Status: %d)", phone, url, resp.StatusCode)
+					// Remove imediatamente do buffer /api/inbound para evitar entrega dupla via polling
+					s.removeInboundByID(id)
+					log.Printf("📨 [Webhook] Mensagem %s de %s entregue com sucesso ao webhook %s (Status: %d)", id, phone, url, resp.StatusCode)
 					break
 				} else {
 					log.Printf("⚠️ [Webhook] Webhook %s respondeu com status %d", url, resp.StatusCode)
 				}
 			}
-		}(senderPhone, text, evt.Info.PushName, evt.Info.Sender.String(), evt.Info.Chat.String(), webhookTargets)
+		}(msgID, senderPhone, text, receivedAt.Format(time.RFC3339Nano), evt.Info.PushName, evt.Info.Sender.String(), evt.Info.Chat.String(), webhookTargets)
 	}
 }
 
@@ -1933,7 +1959,7 @@ func (s *ServiceManager) startPairing(reset bool) {
 					fmt.Println("   📱 ESCANEIE ESTE QR CODE NO SEU WHATSAPP (TERMUX):")
 					fmt.Println("=======================================================")
 					fmt.Println(qrObj.ToSmallString(false))
-					fmt.Println("=======================================================\n")
+					fmt.Print("=======================================================\n\n")
 				}
 			case "success":
 				log.Println("🎉 [QR Code] Login realizado com sucesso via QR Code!")

@@ -21,6 +21,10 @@ export async function POST(request: Request) {
       pushName: body.push_name || body.pushName,
       senderJid: body.sender_jid || body.senderJid,
       chatJid: body.chat_jid || body.chatJid,
+      msgId: body.id || body.msg_id || body.messageId,
+      timestamp: body.timestamp,
+      source: body.simulated ? 'manual_sim' : 'webhook',
+      simulated: Boolean(body.simulated),
     });
 
     return NextResponse.json(result, {
