@@ -5,6 +5,7 @@ import {
   getAutomationSettings,
   getAutomationLeads,
   addAutomationLog,
+  persistCurrentlyTyping,
   resolveAutomationProfileId
 } from '@/lib/automation';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
@@ -43,21 +44,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Telefone e mensagem são obrigatórios' }, { status: 400 });
     }
 
-    const recentMessages = await getAutomationMessages(phone);
+    const [recentMessages, leads] = await Promise.all([
+      getAutomationMessages(phone),
+      getAutomationLeads()
+    ]);
+    const matchedLead = leads.find(l => isSamePhone(l.phone, phone)) || null;
 
-    // Envia no WhatsApp via WhatsApp Service
-    const sendResult = await sendWhatsAppMessage({ phone, message: content });
+    await persistCurrentlyTyping({
+      phone,
+      company_name: matchedLead?.company_name || phone,
+      started_at: new Date().toISOString(),
+      estimated_duration_sec: Math.max(6, Math.min(18, Math.round(String(content).length * 0.12))),
+      message_preview: String(content).slice(0, 80)
+    });
+
+    // Envia no WhatsApp via WhatsApp Service (is_reply: true para digitação rápida sem cooldown de prospecção fria)
+    let sendResult;
+    try {
+      sendResult = await sendWhatsAppMessage({ phone, message: content, is_reply: true, skip_interval_check: true });
+    } finally {
+      // Mantém visível por breve janela enquanto o Go digita e depois deixa expirar ou limpa em seguida
+      setTimeout(() => {
+        persistCurrentlyTyping(null).catch(() => {});
+      }, 5000);
+    }
 
     // Salva mensagem manual como enviada por humano
     const message = await addAutomationMessage(phone, 'outbound', 'human', content);
 
     // Aprende automaticamente o estilo e resposta do operador humano (Gustavo / EcoPrev / Sérgio)
     try {
-      const [settings, leads] = await Promise.all([
-        getAutomationSettings(),
-        getAutomationLeads()
-      ]);
-      const matchedLead = leads.find(l => isSamePhone(l.phone, phone)) || null;
+      const settings = await getAutomationSettings();
       const activeProfile = resolveAutomationProfileId(settings.profile);
 
       await recordHumanTakeoverLearning({

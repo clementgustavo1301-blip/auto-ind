@@ -310,6 +310,8 @@ export function AutomationPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedLeadForChat, isSettingsOpen, isManualLeadModalOpen, isRecordReplyModalOpen]);
 
+  const localTypingLockRef = useRef<boolean>(false);
+
   const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch('/api/automation/status', { cache: 'no-store' });
@@ -335,7 +337,11 @@ export function AutomationPanel({
             setLiveCountdown(data.next_schedule.countdown_seconds);
           }
         }
-        setCurrentlyTyping(data.currently_typing || null);
+        if (data.currently_typing) {
+          setCurrentlyTyping(data.currently_typing);
+        } else if (!localTypingLockRef.current) {
+          setCurrentlyTyping(null);
+        }
         if (data.ai_learning) setAiLearning(data.ai_learning);
 
         if (
@@ -359,12 +365,6 @@ export function AutomationPanel({
     }
   }, [isSettingsOpen]);
 
-  useEffect(() => {
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 4500);
-    return () => clearInterval(interval);
-  }, [fetchStatus]);
-
   // Foco automático no lead qualificado vindo da notificação
   const lastFocusedPhoneRef = useRef<string | null>(null);
   useEffect(() => {
@@ -379,6 +379,19 @@ export function AutomationPanel({
 
   const lastChatMetaRef = useRef<{ phone: string; count: number }>({ phone: '', count: 0 });
   const selectedChatPhone = selectedLeadForChat?.phone || null;
+  const isSelectedLeadTyping = Boolean(
+    selectedLeadForChat &&
+      ((currentlyTyping && isSamePhone(currentlyTyping.phone, selectedLeadForChat.phone)) ||
+        isSendingManual)
+  );
+
+  const isAnyTyping = Boolean(currentlyTyping);
+  useEffect(() => {
+    fetchStatus();
+    const pollMs = selectedChatPhone || isAnyTyping ? 2000 : 4500;
+    const interval = setInterval(fetchStatus, pollMs);
+    return () => clearInterval(interval);
+  }, [fetchStatus, selectedChatPhone, isAnyTyping]);
 
   const fetchLeadMessages = useCallback(async (phone: string) => {
     try {
@@ -420,9 +433,17 @@ export function AutomationPanel({
       return;
     }
     fetchLeadMessages(selectedChatPhone);
-    const interval = setInterval(() => fetchLeadMessages(selectedChatPhone), 4000);
+    const interval = setInterval(() => fetchLeadMessages(selectedChatPhone), 2500);
     return () => clearInterval(interval);
   }, [selectedChatPhone, fetchLeadMessages]);
+
+  useEffect(() => {
+    if (!isSelectedLeadTyping) return;
+    const timer = setTimeout(() => {
+      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isSelectedLeadTyping]);
 
   // Contagem regressiva local
   useEffect(() => {
@@ -476,6 +497,17 @@ export function AutomationPanel({
     const skipSearch = typeof skipSearchParam === 'boolean' ? skipSearchParam : true;
     soundEngine.playMechanicalClick('primary');
     setIsCycling(true);
+    const nextPending = leads.find((l) => l.status === 'pending');
+    if (nextPending) {
+      localTypingLockRef.current = true;
+      setCurrentlyTyping({
+        phone: nextPending.phone,
+        company_name: nextPending.company_name,
+        started_at: new Date().toISOString(),
+        estimated_duration_sec: 25,
+        message_preview: 'Digitando mensagem humanizada...',
+      });
+    }
     try {
       const res = await fetch('/api/automation/run-cycle', {
         method: 'POST',
@@ -488,12 +520,16 @@ export function AutomationPanel({
         description: data.message || (data.executed ? 'Ação concluída com sucesso.' : 'Nenhuma ação executada.'),
         variant: data.executed ? 'success' : 'info',
       });
+      localTypingLockRef.current = false;
       await fetchStatus();
       notifyTelemetryRefresh();
     } catch (e: unknown) {
+      localTypingLockRef.current = false;
+      setCurrentlyTyping(null);
       const msg = e instanceof Error ? e.message : 'Erro de rede';
       toast({ title: 'Erro ao executar ciclo', description: msg, variant: 'error' });
     } finally {
+      localTypingLockRef.current = false;
       setIsCycling(false);
     }
   };
@@ -501,6 +537,14 @@ export function AutomationPanel({
   const handleDispatchSingleLead = async (lead: AutomationLead) => {
     soundEngine.playMechanicalClick('primary');
     setDispatchingLeadId(lead.id);
+    localTypingLockRef.current = true;
+    setCurrentlyTyping({
+      phone: lead.phone,
+      company_name: lead.company_name,
+      started_at: new Date().toISOString(),
+      estimated_duration_sec: 25,
+      message_preview: 'Digitando mensagem humanizada...',
+    });
     try {
       const res = await fetch('/api/automation/run-cycle', {
         method: 'POST',
@@ -518,12 +562,16 @@ export function AutomationPanel({
           variant: 'warning',
         });
       }
+      localTypingLockRef.current = false;
       await fetchStatus();
       notifyTelemetryRefresh();
     } catch (err: unknown) {
+      localTypingLockRef.current = false;
+      setCurrentlyTyping(null);
       const msg = err instanceof Error ? err.message : 'Erro de rede';
       toast({ title: 'Erro no disparo', description: msg, variant: 'error' });
     } finally {
+      localTypingLockRef.current = false;
       setDispatchingLeadId(null);
     }
   };
@@ -695,6 +743,17 @@ export function AutomationPanel({
     }
     soundEngine.playMechanicalClick('primary');
     setIsSubmittingReply(true);
+    const repliedLead = leads.find((l) => isSamePhone(l.phone, recordReplyForm.phone.trim()));
+    if (repliedLead) {
+      localTypingLockRef.current = true;
+      setCurrentlyTyping({
+        phone: repliedLead.phone,
+        company_name: repliedLead.company_name,
+        started_at: new Date().toISOString(),
+        estimated_duration_sec: 25,
+        message_preview: 'IA SDR digitando resposta...',
+      });
+    }
     try {
       const res = await fetch('/api/whatsapp/webhook', {
         method: 'POST',
@@ -716,6 +775,7 @@ export function AutomationPanel({
         });
         setIsRecordReplyModalOpen(false);
         setRecordReplyForm({ phone: '', message: '' });
+        localTypingLockRef.current = false;
         await fetchStatus();
         notifyTelemetryRefresh();
         const target = leads.find((l) => isSamePhone(l.phone, repliedPhone));
@@ -724,6 +784,8 @@ export function AutomationPanel({
           fetchLeadMessages(target.phone);
         }
       } else {
+        localTypingLockRef.current = false;
+        setCurrentlyTyping(null);
         toast({
           title: 'Erro ao registrar resposta',
           description: data.error || 'Falha no webhook',
@@ -731,9 +793,12 @@ export function AutomationPanel({
         });
       }
     } catch (err: unknown) {
+      localTypingLockRef.current = false;
+      setCurrentlyTyping(null);
       const msg = err instanceof Error ? err.message : 'Erro de rede';
       toast({ title: 'Falha de comunicação', description: msg, variant: 'error' });
     } finally {
+      localTypingLockRef.current = false;
       setIsSubmittingReply(false);
     }
   };
@@ -1977,11 +2042,19 @@ export function AutomationPanel({
                               color: visual.tinta,
                               borderColor: visual.borda,
                             }}
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1 ${
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1.5 ${
                               isBeingTyped ? 'animate-typing-border-pulse' : ''
                             }`}
                           >
-                            <span aria-hidden="true">{visual.icone}</span>
+                            {isBeingTyped ? (
+                              <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#0f6b43] animate-sine-dot-1" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#0f6b43] animate-sine-dot-2" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#0f6b43] animate-sine-dot-3" />
+                              </span>
+                            ) : (
+                              <span aria-hidden="true">{visual.icone}</span>
+                            )}
                             <span>{visual.rotulo}</span>
                           </span>
                           {interestVisual && (
@@ -2212,13 +2285,12 @@ export function AutomationPanel({
                       {formatPhoneDisplay(selectedLeadForChat.phone)} ·{' '}
                       {nomeProprio(selectedLeadForChat.city)}
                     </p>
-                    {((currentlyTyping && isSamePhone(currentlyTyping.phone, selectedLeadForChat.phone)) ||
-                      isSendingManual) && (
+                    {isSelectedLeadTyping && (
                       <p className="text-[11px] font-medium text-[#0f6b43] flex items-center gap-1.5 mt-0.5">
                         <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:0ms]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:150ms]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:300ms]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-1" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-2" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-3" />
                         </span>
                         <span>digitando...</span>
                       </p>
@@ -2387,14 +2459,13 @@ export function AutomationPanel({
                     );
                   })
                 )}
-                {((currentlyTyping && isSamePhone(currentlyTyping.phone, selectedLeadForChat.phone)) ||
-                  isSendingManual) && (
+                {isSelectedLeadTyping && (
                   <div className="flex flex-col items-end" aria-live="polite">
-                    <div className="px-3.5 py-2.5 rounded-[14px] rounded-tr-none bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs inline-flex items-center gap-2">
+                    <div className="px-3.5 py-2.5 rounded-[14px] rounded-tr-none bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs inline-flex items-center gap-2 shadow-xs">
                       <span className="inline-flex items-center gap-1" aria-hidden="true">
-                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:0ms]" />
-                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:150ms]" />
-                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:300ms]" />
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-sine-dot-1" />
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-sine-dot-2" />
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-sine-dot-3" />
                       </span>
                       <span className="text-[11px] font-medium">
                         {isSendingManual ? 'Enviando...' : 'Digitando...'}

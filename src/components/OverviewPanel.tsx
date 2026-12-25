@@ -63,6 +63,13 @@ export function OverviewPanel({
   const [metrics, setMetrics] = useState<AutomationMetrics | null>(null);
   const [leads, setLeads] = useState<AutomationLead[]>([]);
   const [aiLearning, setAiLearning] = useState<AILearningSummary | null>(null);
+  const [currentlyTyping, setCurrentlyTyping] = useState<{
+    phone: string;
+    company_name: string;
+    started_at: string;
+    estimated_duration_sec: number;
+    message_preview?: string;
+  } | null>(null);
   const [waStatus, setWaStatus] = useState<{
     connected: boolean;
     logged_in: boolean;
@@ -98,6 +105,7 @@ export function OverviewPanel({
         setMetrics(autoData.metrics || null);
         setLeads(Array.isArray(autoData.leads) ? autoData.leads : []);
         setAiLearning(autoData.ai_learning || null);
+        setCurrentlyTyping(autoData.currently_typing || null);
       }
       setLoadingWave((prev) => Math.max(prev, 1));
 
@@ -111,11 +119,12 @@ export function OverviewPanel({
     }
   }, []);
 
+  const isAnyTyping = Boolean(currentlyTyping);
   useEffect(() => {
     loadData();
-    const interval = setInterval(() => loadData(), 20000);
+    const interval = setInterval(() => loadData(), isAnyTyping ? 4000 : 12000);
     return () => clearInterval(interval);
-  }, [loadData]);
+  }, [loadData, isAnyTyping]);
 
   // Classificação unificada dos leads do pipeline
   const stageStats = useMemo(() => {
@@ -407,6 +416,43 @@ export function OverviewPanel({
 
   return (
     <div className="flex flex-col gap-5">
+      {currentlyTyping && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#e3f1e8] border border-[#b8dec9] border-l-4 border-l-[#0f6b43] rounded-[14px] p-3.5 shadow-xs"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1e9e63] animate-ping shrink-0" />
+              <span className="text-xs font-semibold text-[#0a3d2a]">
+                Digitando em tempo real no WhatsApp
+              </span>
+            </div>
+            <p className="text-sm font-semibold text-[#111815] mt-1 truncate">
+              {nomeProprio(currentlyTyping.company_name)} ·{' '}
+              <span className="font-mono text-[#0f6b43] tabular-nums">
+                {formatPhoneDisplay(currentlyTyping.phone)}
+              </span>
+            </p>
+            {currentlyTyping.message_preview && (
+              <p className="text-xs text-[#5e6e64] italic mt-0.5 line-clamp-1">
+                &ldquo;{currentlyTyping.message_preview}...&rdquo;
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('automation')}
+            className="inline-flex items-center gap-1.5 bg-[#0a3d2a] text-[#7fe0b0] px-3.5 py-1.5 rounded-full font-mono text-xs font-semibold shrink-0 self-start sm:self-center cursor-pointer"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-1" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-2" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#7fe0b0] animate-sine-dot-3" />
+            <span className="ml-1">Digitando...</span>
+          </button>
+        </div>
+      )}
       {/* Barra de Progresso Progressiva em Ondas (<progress> nativo) */}
       {loadingWave < 2 && (
         <div

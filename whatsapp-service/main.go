@@ -624,6 +624,9 @@ func (s *ServiceManager) ensureOnlinePresence(ctx context.Context) {
 	if s.client == nil || !s.client.IsConnected() || !s.client.IsLoggedIn() {
 		return
 	}
+	if s.client.Store != nil && strings.TrimSpace(s.client.Store.PushName) == "" {
+		s.client.Store.PushName = "Atendimento"
+	}
 	if err := s.client.SendPresence(ctx, types.PresenceAvailable); err != nil {
 		log.Printf("⚠️ [Presence] Não foi possível marcar presença online (Available): %v", err)
 	}

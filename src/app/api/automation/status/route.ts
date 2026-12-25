@@ -6,6 +6,7 @@ import {
   getAutomationLogs,
   calculateNextDispatchSchedule,
   loadPersistedDispatchSchedule,
+  loadPersistedCurrentlyTyping,
   getCurrentlyTyping,
   setCurrentlyTyping,
   ensureAutomationWorkerRunning,
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     await syncInboundWhatsAppMessages().catch(() => 0);
     await checkAndDisqualifyInactiveLeads().catch(() => 0);
 
-    const [settings, metrics, leads, logs, waQueue, waStatus, qualifiedAlerts] = await Promise.all([
+    const [settings, metrics, leads, logs, waQueue, waStatus, qualifiedAlerts, , persistedTyping] = await Promise.all([
       getAutomationSettings(),
       getAutomationMetrics(),
       getAutomationLeads(),
@@ -37,7 +38,8 @@ export async function GET(request: Request) {
       getWhatsAppQueue().catch(() => []),
       getWhatsAppStatus().catch(() => null),
       getRecentQualifiedAlerts().catch(() => []),
-      loadPersistedDispatchSchedule().catch(() => null)
+      loadPersistedDispatchSchedule().catch(() => null),
+      loadPersistedCurrentlyTyping().catch(() => null)
     ]);
 
     // Garante estritamente 1 Lead = 1 Disparo: a métrica reflete os leads reais trabalhados hoje
@@ -52,25 +54,24 @@ export async function GET(request: Request) {
       updateWhatsAppConfig({ sent_today: effectiveDispatchedToday }).catch(() => {});
     }
 
-    // Se o microserviço Go estiver digitando ativamente para alguém na fila ou no status, sincroniza com o estado global
-    const typingQueueItem = (waQueue || []).find(q => q.status === 'typing');
-    const activeTypingPhone = typingQueueItem?.phone || (waStatus?.is_typing ? waStatus.typing_phone : undefined);
+    // Se o microserviço Go estiver digitando ativamente na fila ou no status, prioriza o estado ao vivo do WhatsApp
+    const typingQueueItem = (waQueue || []).find(q => q.status === 'typing' || q.status === 'queued');
+    const activeTypingPhone =
+      (waQueue || []).find(q => q.status === 'typing')?.phone ||
+      (waStatus?.is_typing ? waStatus.typing_phone : undefined);
 
     if (activeTypingPhone) {
       const matchedLead = leads.find(l => isSamePhone(l.phone, activeTypingPhone));
       setCurrentlyTyping({
         phone: activeTypingPhone,
-        company_name: matchedLead?.company_name || 'Contato WhatsApp',
-        started_at: typingQueueItem?.created_at || new Date().toISOString(),
+        company_name: matchedLead?.company_name || persistedTyping?.company_name || 'Contato WhatsApp',
+        started_at: typingQueueItem?.created_at || persistedTyping?.started_at || new Date().toISOString(),
         estimated_duration_sec: 45,
-        message_preview: typingQueueItem?.message?.slice(0, 80)
+        message_preview: typingQueueItem?.message?.slice(0, 80) || persistedTyping?.message_preview
       });
-    } else if (waStatus && !waStatus.is_typing) {
-      // Limpa estado antigo se o WhatsApp confirmou que não está mais digitando (após 6s de carência para transição entre balões)
-      const prevTyping = getCurrentlyTyping();
-      if (prevTyping && Date.now() - new Date(prevTyping.started_at).getTime() > 6000) {
-        setCurrentlyTyping(null);
-      }
+    } else if (persistedTyping) {
+      // Mantém o estado persistido no Supabase durante o raciocínio da IA ou pausa entre balões
+      setCurrentlyTyping(persistedTyping);
     }
 
     const nextSchedule = calculateNextDispatchSchedule(settings, leads, metrics);

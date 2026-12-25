@@ -13,7 +13,7 @@ import {
   updateAutomationLead,
   addAutomationLog,
   getAutomationLeads,
-  setCurrentlyTyping
+  persistCurrentlyTyping
 } from './automation';
 import { supabase } from './supabase';
 import { sendWhatsAppHumanBubbles, getWhatsAppInbound, clearWhatsAppInbound } from './whatsapp';
@@ -1728,6 +1728,15 @@ export async function processIncomingWhatsAppMessage(
     };
   }
 
+  // Marca imediatamente como "digitando" no Supabase (visível cross-lambda na Vercel enquanto a IA pensa e envia os balões)
+  await persistCurrentlyTyping({
+    phone: targetPhone,
+    company_name: currentLead.company_name,
+    started_at: nowIso,
+    estimated_duration_sec: 30,
+    message_preview: 'Digitando resposta...'
+  });
+
   // 1. Tenta qualificação via LLM com Memória Evolutiva, senão usa Heurística Contextual Multi-Estágio
   let rawAnalysis = await callLLM(settings, currentLead, trimmedText, history);
   if (!rawAnalysis) {
@@ -1763,6 +1772,7 @@ export async function processIncomingWhatsAppMessage(
 
   // 2. Se o lead foi QUALIFICADO: move para Qualificados e NÃO RESPONDE MAIS NADA (ou envia cordialidade de encerramento se já havia promessa)
   if (isNowQualified) {
+    await persistCurrentlyTyping(null);
     await updateAutomationLead(targetPhone, {
       status: 'qualified',
       interest_level: 'high',
@@ -1823,11 +1833,13 @@ export async function processIncomingWhatsAppMessage(
       m =>
         m.direction === 'outbound' &&
         (m.content.toLowerCase().includes('agradeço') ||
+          m.content.toLowerCase().includes('obrigado pelo retorno') ||
           m.content.toLowerCase().includes('respeitamos') ||
           m.content.toLowerCase().includes('encerramos') ||
           m.content.toLowerCase().includes('disposição'))
     );
     if (alreadySentClosing) {
+      await persistCurrentlyTyping(null);
       console.log(`[AI SDR Anti-Spam] Contato ${targetPhone} já recebeu encerramento anteriormente. Nenhuma nova mensagem enviada.`);
       return {
         success: true,
@@ -1844,11 +1856,11 @@ export async function processIncomingWhatsAppMessage(
 
   if (analysis.replyMessage && !isWithinCooldown) {
     lastAiReplyTimestampByPhone.set(canonicalDigits, Date.now());
-    setCurrentlyTyping({
+    await persistCurrentlyTyping({
       phone: targetPhone,
       company_name: currentLead.company_name,
       started_at: new Date().toISOString(),
-      estimated_duration_sec: Math.max(8, Math.min(35, Math.round(analysis.replyMessage.length * 0.14))),
+      estimated_duration_sec: Math.max(10, Math.min(35, Math.round(analysis.replyMessage.length * 0.14))),
       message_preview: analysis.replyMessage.slice(0, 80)
     });
     try {
@@ -1871,10 +1883,13 @@ export async function processIncomingWhatsAppMessage(
       console.error('[AI SDR] Falha ao enviar resposta no WhatsApp:', err);
       await addAutomationLog('error', `⚠️ Erro de conexão ao responder ${currentLead.company_name}: ${msg}`, targetPhone);
     } finally {
-      setCurrentlyTyping(null);
+      await persistCurrentlyTyping(null);
     }
-  } else if (analysis.replyMessage && isWithinCooldown) {
-    console.log(`[AI SDR Anti-Spam] Resposta suprimida para ${targetPhone}: mensagem recente já enviada há menos de 8s.`);
+  } else {
+    await persistCurrentlyTyping(null);
+    if (analysis.replyMessage && isWithinCooldown) {
+      console.log(`[AI SDR Anti-Spam] Resposta suprimida para ${targetPhone}: mensagem recente já enviada há menos de 8s.`);
+    }
   }
 
   return {

@@ -554,21 +554,94 @@ export interface CurrentlyTypingInfo {
   message_preview?: string;
 }
 
-let activeTypingState: CurrentlyTypingInfo | null = null;
+const TYPING_STATE_LOG_KEY = '__currently_typing__';
+
+function isTypingStateActive(info: CurrentlyTypingInfo | null | undefined): info is CurrentlyTypingInfo {
+  if (!info || !info.phone || !info.started_at) return false;
+  const startedMs = new Date(info.started_at).getTime();
+  if (Number.isNaN(startedMs)) return false;
+  const elapsedSec = (Date.now() - startedMs) / 1000;
+  const maxAllowedSec = Math.max(20, (info.estimated_duration_sec || 25) + 15);
+  return elapsedSec >= -5 && elapsedSec <= maxAllowedSec;
+}
+
+let activeTypingState: CurrentlyTypingInfo | null = gState.__activeTypingState || null;
 
 export function getCurrentlyTyping(): CurrentlyTypingInfo | null {
-  if (!activeTypingState) return null;
-  // Expira automaticamente se passou mais tempo que o dobro do estimado (proteção contra vazamento de estado)
-  const elapsedSec = (Date.now() - new Date(activeTypingState.started_at).getTime()) / 1000;
-  if (elapsedSec > (activeTypingState.estimated_duration_sec + 20)) {
+  const current = (gState.__activeTypingState as CurrentlyTypingInfo | null | undefined) ?? activeTypingState;
+  if (!isTypingStateActive(current)) {
     activeTypingState = null;
+    gState.__activeTypingState = null;
     return null;
   }
-  return activeTypingState;
+  return current;
 }
 
 export function setCurrentlyTyping(info: CurrentlyTypingInfo | null) {
   activeTypingState = info;
+  gState.__activeTypingState = info;
+  gState.__typingUpdatedAt = Date.now();
+}
+
+/**
+ * Persiste (ou limpa) o estado de digitação ativa no Supabase para sobreviver entre múltiplas instâncias serverless na Vercel.
+ */
+export async function persistCurrentlyTyping(info: CurrentlyTypingInfo | null): Promise<void> {
+  setCurrentlyTyping(info);
+  if (!supabase) return;
+  try {
+    await supabase.from('automation_logs').delete().eq('lead_phone', TYPING_STATE_LOG_KEY);
+    if (info) {
+      await supabase.from('automation_logs').insert([
+        {
+          event_type: 'system',
+          details: JSON.stringify(info),
+          lead_phone: TYPING_STATE_LOG_KEY
+        }
+      ]);
+    }
+  } catch {
+    // Fallback silencioso para memória local
+  }
+}
+
+/**
+ * Carrega o estado de digitação ativa compartilhado no Supabase (cross-lambda).
+ */
+export async function loadPersistedCurrentlyTyping(): Promise<CurrentlyTypingInfo | null> {
+  const local = getCurrentlyTyping();
+  if (local && gState.__typingUpdatedAt && Date.now() - Number(gState.__typingUpdatedAt) < 1500) {
+    return local;
+  }
+
+  if (supabase) {
+    try {
+      const { data } = await supabase
+        .from('automation_logs')
+        .select('details')
+        .eq('lead_phone', TYPING_STATE_LOG_KEY)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (data?.details) {
+        const parsed = JSON.parse(data.details) as CurrentlyTypingInfo;
+        if (isTypingStateActive(parsed)) {
+          setCurrentlyTyping(parsed);
+          return parsed;
+        }
+        // Expirado no banco: limpa silenciosamente
+        await supabase.from('automation_logs').delete().eq('lead_phone', TYPING_STATE_LOG_KEY);
+      } else {
+        setCurrentlyTyping(null);
+        return null;
+      }
+    } catch {
+      // Fallback silencioso
+    }
+  }
+
+  return getCurrentlyTyping();
 }
 
 export interface DispatchScheduleRecord {
@@ -1800,7 +1873,7 @@ async function executeAutomationCycleInternal(options: {
 
   const charCount = messageToSend.length;
   const estimatedSec = Math.max(15, Math.min(60, Math.round(charCount * 0.25)));
-  setCurrentlyTyping({
+  await persistCurrentlyTyping({
     phone: nextLead.phone,
     company_name: nextLead.company_name,
     started_at: nowIso,
@@ -1874,10 +1947,7 @@ async function executeAutomationCycleInternal(options: {
       message: `Falha de conexão com o WhatsApp: ${sendErr.message}`
     };
   } finally {
-    // Mantém o estado ativo por mais alguns segundos ou limpa se falhou
-    setTimeout(() => {
-      setCurrentlyTyping(null);
-    }, 5000);
+    await persistCurrentlyTyping(null);
   }
 }
 
