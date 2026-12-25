@@ -155,21 +155,21 @@ export const COPYWRITING_PRESETS: CopywritingPreset[] = [
   {
     id: 'ecoprev_trabalhista_direto',
     category: 'EcoPrev · Trabalhista',
-    title: 'Apresentação EcoPrev (Com Link)',
+    title: 'Parceria Medicina Ocupacional + EcoPrev',
     badge: 'TRABALHISTA',
     description:
-      'Apresenta o EcoPrev diretamente para advogados trabalhistas destacando linha do tempo clínica e parecer com CID e nexo causal.',
+      'Propõe parceria entre clínica de medicina ocupacional e escritórios trabalhistas para emissão de laudos periciais e previdenciários pelo EcoPrev.',
     template: AUTOMATION_PROFILES.gustavo_ecoprev.initial_message_template,
   },
   {
     id: 'ecoprev_trabalhista_consultivo',
     category: 'EcoPrev · Trabalhista',
-    title: 'Abordagem Consultiva (Perícia Documental)',
+    title: 'Parceria Médica Ocupacional (Consultivo)',
     badge: 'CONSULTIVO',
     description:
-      'Abertura mais leve para iniciar diálogo sobre organização de prontuários e pareceres médico-periciais antes de enviar o link.',
+      'Abertura consultiva propondo parceria com médicos especialistas em medicina ocupacional para laudos periciais e previdenciários antes de enviar o link.',
     template:
-      'Olá, tudo bem? Vi que {empresa} atua com {segmento} em {cidade}. Em ações trabalhistas com prontuários extensos, vocês costumam precisar de parecer médico-pericial ou organização cronológica dos documentos clínicos?',
+      'Olá, tudo bem?\n\nVi que {empresa} atua com {segmento} em {cidade}. Estamos buscando parceiros para firmar uma parceria entre uma clínica especializada em medicina ocupacional e escritórios trabalhistas, disponibilizando médicos especialistas para elaborar laudos periciais, previdenciários e pareceres técnicos.\n\nFaz sentido conversarmos sobre essa parceria para o escritório?',
   },
   {
     id: 'industrial_quote',

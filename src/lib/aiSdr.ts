@@ -185,12 +185,12 @@ function buildGustavoEcoPrevPitch(lead: AutomationLead): string {
   const company = lead.company_name || 'seu escritório';
 
   if (seg.includes('empresarial') || seg.includes('patronal')) {
-    return `O EcoPrev (${ECOPREV_URL}), da Ecoclinic Medicina do Trabalho, centraliza atestados, laudos e exames em linha do tempo clínica e entrega pareceres médico-periciais padronizados com CID-10/CID-11, nexo causal e capacidade laborativa no papel timbrado oficial para apoiar demandas trabalhistas empresariais.\n\nPosso pedir para o Gustavo te mostrar como funciona na prática para ${company}?`;
+    return `Buscamos firmar parceria entre a Ecoclinic (clínica especializada em medicina ocupacional) e escritórios trabalhistas empresariais, disponibilizando médicos especialistas em medicina ocupacional para elaborar laudos periciais, previdenciários e pareceres técnicos com CID-10/CID-11, nexo causal e capacidade laborativa via EcoPrev (${ECOPREV_URL}).\n\nFaz sentido o Gustavo te apresentar como funciona essa parceria para ${company}?`;
   }
   if (seg.includes('previdenci') || seg.includes('acidente') || seg.includes('inss') || seg.includes('ocupacional')) {
-    return `O EcoPrev (${ECOPREV_URL}), da Ecoclinic Medicina do Trabalho, organiza prontuários extensos em linha do tempo clínica automática e entrega Parecer Técnico Médico-Pericial com CID-10/CID-11, nexo causal, concausalidade e capacidade laborativa no timbrado oficial.\n\nPosso pedir para o Gustavo te apresentar a plataforma na prática para ${company}?`;
+    return `Buscamos firmar parceria entre a Ecoclinic (clínica especializada em medicina ocupacional) e advogados e escritórios trabalhistas/previdenciários, disponibilizando médicos especialistas em medicina ocupacional para elaborar laudos periciais, previdenciários e pareceres técnicos com CID-10/CID-11, nexo causal e concausalidade via EcoPrev (${ECOPREV_URL}).\n\nPosso pedir para o Gustavo te apresentar essa parceria na prática para ${company}?`;
   }
-  return `O EcoPrev (${ECOPREV_URL}), da Ecoclinic Medicina do Trabalho, centraliza exames, laudos e receitas em um único protocolo, gera a linha do tempo clínica e entrega pareceres médico-periciais com CID-10/CID-11, nexo causal e capacidade laborativa para ações trabalhistas.\n\nFaz sentido o Gustavo te apresentar como a plataforma funciona para ${company}?`;
+  return `Buscamos firmar parceria entre a Ecoclinic (clínica especializada em medicina ocupacional) e escritórios e advogados trabalhistas, disponibilizando médicos especialistas em medicina ocupacional para emitir laudos periciais, previdenciários, trabalhistas e pareceres técnicos via EcoPrev (${ECOPREV_URL}).\n\nFaz sentido o Gustavo te apresentar como funciona essa parceria para ${company}?`;
 }
 
 /**
@@ -347,7 +347,8 @@ async function analyzeHeuristic(
     'usamos sal', 'utilizamos sal', 'compramos sal', 'consumimos sal', 'precisamos de sal',
     'quero demonstracao', 'quero demonstração', 'ver demonstracao', 'ver demonstração',
     'solicitar demonstracao', 'solicitar demonstração', 'quais os planos', 'qual o plano',
-    'credenciamento', 'quero testar'
+    'credenciamento', 'quero testar',
+    'como funciona a parceria', 'quero saber da parceria', 'interesse na parceria'
   ];
 
   // Se a IA já perguntou se pode mandar diagnóstico/cotação (aiFollowUpCount >= 1) e o cliente responde "sim", "pode", "claro", "ok", "com certeza" -> qualifica!
@@ -438,10 +439,10 @@ async function analyzeHeuristic(
     }
     if (profile === 'gustavo_ecoprev') {
       return {
-        replyMessage: `Aqui é da equipe do Gustavo, estamos apresentando o EcoPrev (${ECOPREV_URL}), plataforma de perícia médica documental da Ecoclinic Medicina do Trabalho.\n\n${buildGustavoEcoPrevPitch(lead)}`,
+        replyMessage: `Aqui é da equipe do Gustavo, estamos firmando parceria entre a Ecoclinic (clínica especializada em medicina ocupacional) e escritórios trabalhistas por meio do EcoPrev (${ECOPREV_URL}).\n\n${buildGustavoEcoPrevPitch(lead)}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
-        notes: `Lead perguntou quem fala / assunto. Explicado EcoPrev (perícia médica documental).`,
+        notes: `Lead perguntou quem fala / assunto. Explicada parceria de medicina ocupacional e EcoPrev.`,
         shouldNotifyHuman: false
       };
     }
@@ -517,7 +518,7 @@ async function analyzeHeuristic(
       };
     }
     return {
-      replyMessage: `Perfeito!\n\nPosso pedir para o Gustavo te mandar uma explicação rápida de como o EcoPrev (${ECOPREV_URL}) agiliza os pareceres médico-periciais para ${lead.company_name}?`,
+      replyMessage: `Perfeito!\n\nPosso pedir para o Gustavo te mandar uma explicação rápida sobre a parceria com médicos especialistas em medicina ocupacional para laudos periciais e previdenciários via EcoPrev (${ECOPREV_URL}) para ${lead.company_name}?`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       notes: `Continuação de conversa (EcoPrev, turno ${aiFollowUpCount + 1}): "${incomingText.slice(0, 80)}"`,
@@ -575,7 +576,7 @@ async function callLLM(
       : '';
 
     const fallbackPrompt = activeProfile === 'gustavo_ecoprev'
-      ? `Você é o assistente comercial do Gustavo apresentando o EcoPrev (${ECOPREV_URL}), plataforma de perícia médica documental da Ecoclinic Medicina do Trabalho, para advogados e escritórios trabalhistas.`
+      ? `Você é o assistente comercial do Gustavo buscando firmar parcerias entre a Ecoclinic (clínica especializada em medicina ocupacional) e advogados e escritórios trabalhistas, disponibilizando médicos especialistas em medicina ocupacional para laudos periciais, previdenciários e pareceres técnicos por meio da plataforma EcoPrev (${ECOPREV_URL}).`
       : activeProfile === 'sergio'
         ? 'Você é o SDR da distribuidora de sal industrial LeadCore.'
         : 'Você é o assistente comercial do Gustavo (Studio de Desenvolvimento Web & Branding).';
