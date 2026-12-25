@@ -162,6 +162,13 @@ type StatusResponse struct {
 // GERENCIADOR GLOBAL DO MICROSERVIÇO
 // ============================================================================
 
+type lastInboundInfo struct {
+	MsgID      types.MessageID
+	ChatJID    types.JID
+	SenderJID  types.JID
+	ReceivedAt time.Time
+}
+
 type ServiceManager struct {
 	client                *whatsmeow.Client
 	container             *sqlstore.Container
@@ -177,6 +184,8 @@ type ServiceManager struct {
 	inboundMu             sync.RWMutex
 	lidToPhone            map[string]string
 	lidMu                 sync.RWMutex
+	lastInboundByPhone    map[string]lastInboundInfo
+	lastInboundMu         sync.RWMutex
 	notifyCh              chan struct{}
 	qrCodeRaw             string
 	qrCodeBase64          string
@@ -561,94 +570,233 @@ func calculateTypingDuration(text string, cfg AntiBanConfig) time.Duration {
 	return time.Duration(finalMs) * time.Millisecond
 }
 
-func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueItem, targetJID types.JID, message string, cfg AntiBanConfig) bool {
+func phoneLookupKey(rawPhone string) string {
+	d := digitsOnly(rawPhone)
+	if len(d) >= 8 {
+		return d[len(d)-8:]
+	}
+	return d
+}
+
+func (s *ServiceManager) rememberLastInbound(rawPhone string, info lastInboundInfo) {
+	key := phoneLookupKey(rawPhone)
+	if key == "" {
+		return
+	}
+	s.lastInboundMu.Lock()
+	if s.lastInboundByPhone == nil {
+		s.lastInboundByPhone = make(map[string]lastInboundInfo)
+	}
+	s.lastInboundByPhone[key] = info
+	s.lastInboundMu.Unlock()
+}
+
+func (s *ServiceManager) getLastInbound(rawPhone string) (lastInboundInfo, bool) {
+	key := phoneLookupKey(rawPhone)
+	if key == "" {
+		return lastInboundInfo{}, false
+	}
+	s.lastInboundMu.RLock()
+	defer s.lastInboundMu.RUnlock()
+	if s.lastInboundByPhone == nil {
+		return lastInboundInfo{}, false
+	}
+	info, ok := s.lastInboundByPhone[key]
+	return info, ok
+}
+
+func (s *ServiceManager) clearLastInboundMsgID(rawPhone string) {
+	key := phoneLookupKey(rawPhone)
+	if key == "" {
+		return
+	}
+	s.lastInboundMu.Lock()
+	if s.lastInboundByPhone != nil {
+		if info, ok := s.lastInboundByPhone[key]; ok {
+			info.MsgID = ""
+			s.lastInboundByPhone[key] = info
+		}
+	}
+	s.lastInboundMu.Unlock()
+}
+
+func (s *ServiceManager) ensureOnlinePresence(ctx context.Context) {
+	if s.client == nil || !s.client.IsConnected() || !s.client.IsLoggedIn() {
+		return
+	}
+	if err := s.client.SendPresence(ctx, types.PresenceAvailable); err != nil {
+		log.Printf("⚠️ [Presence] Não foi possível marcar presença online (Available): %v", err)
+	}
+}
+
+func (s *ServiceManager) getTypingTargetJIDs(ctx context.Context, targetJID types.JID, rawPhone string) []types.JID {
+	jids := []types.JID{targetJID.ToNonAD()}
+	seen := map[string]bool{targetJID.ToNonAD().String(): true}
+
+	addUnique := func(j types.JID) {
+		j = j.ToNonAD()
+		if j.IsEmpty() || j.Server == "g.us" || j.Server == "broadcast" || j.Server == "newsletter" {
+			return
+		}
+		key := j.String()
+		if !seen[key] {
+			seen[key] = true
+			jids = append(jids, j)
+		}
+	}
+
+	// Em chats migrados para @lid no WhatsApp MD, enviar chatstate também para o LID garante as bolinhas "digitando..."
+	if s.client != nil && s.client.Store != nil && s.client.Store.LIDs != nil && targetJID.Server == types.DefaultUserServer {
+		if lid, err := s.client.Store.LIDs.GetLIDForPN(ctx, targetJID.ToNonAD()); err == nil && !lid.IsEmpty() {
+			addUnique(lid)
+		}
+	}
+	if info, ok := s.getLastInbound(rawPhone); ok {
+		addUnique(info.ChatJID)
+		addUnique(info.SenderJID)
+	}
+	return jids
+}
+
+func (s *ServiceManager) sendChatTypingState(ctx context.Context, targetJIDs []types.JID, state types.ChatPresence) {
+	if s.client == nil || !s.client.IsConnected() {
+		return
+	}
+	for _, jid := range targetJIDs {
+		if err := s.client.SendChatPresence(ctx, jid, state, types.ChatPresenceMediaText); err != nil {
+			log.Printf("⚠️ [Digitando] Falha ao enviar chatstate (%s) para %s: %v", state, jid, err)
+		}
+	}
+}
+
+// Mantém o status "digitando..." (bolinhas animadas) ativo durante toda a rajada, renovando a cada 4s
+func (s *ServiceManager) holdTypingBurst(ctx context.Context, isCancelled func() bool, targetJIDs []types.JID, duration time.Duration) bool {
+	if duration <= 0 {
+		return !isCancelled()
+	}
+
+	s.sendChatTypingState(ctx, targetJIDs, types.ChatPresenceComposing)
+
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+
+	refresh := time.NewTicker(4 * time.Second)
+	defer refresh.Stop()
+
+	for {
+		select {
+		case <-timer.C:
+			return !isCancelled()
+		case <-refresh.C:
+			if isCancelled() {
+				s.sendChatTypingState(ctx, targetJIDs, types.ChatPresencePaused)
+				return false
+			}
+			s.sendChatTypingState(ctx, targetJIDs, types.ChatPresenceComposing)
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueItem, targetJID types.JID, message string, cfg AntiBanConfig) ([]types.JID, bool) {
 	isCancelled := func() bool {
 		s.queueMu.RLock()
 		defer s.queueMu.RUnlock()
 		return item != nil && item.Status == "failed"
 	}
 
+	rawPhone := targetJID.User
+	if item != nil && item.Phone != "" {
+		rawPhone = item.Phone
+	}
+	typingJIDs := s.getTypingTargetJIDs(ctx, targetJID, rawPhone)
+
 	if isCancelled() {
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
-		return false
+		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+		return typingJIDs, false
+	}
+
+	// 1. Garante presença online (obrigatório no protocolo WhatsApp MD para o destinatário ver "digitando...")
+	s.ensureOnlinePresence(ctx)
+
+	// 2. Se for resposta a um lead, marca a última mensagem recebida como lida antes de começar a digitar
+	if item != nil && item.IsReply {
+		if info, ok := s.getLastInbound(rawPhone); ok && info.MsgID != "" && !info.ChatJID.IsEmpty() {
+			if err := s.client.MarkRead(ctx, []types.MessageID{info.MsgID}, time.Now(), info.ChatJID, info.SenderJID); err != nil {
+				log.Printf("⚠️ [MarkRead] Falha ao marcar mensagem %s como lida: %v", info.MsgID, err)
+			} else {
+				log.Printf("👀 [Visualizado] Mensagem %s marcada como lida antes de digitar.", info.MsgID)
+				s.clearLastInboundMsgID(rawPhone)
+			}
+			// Breve pausa natural de leitura (700ms a 1400ms) antes de aparecer "digitando..."
+			readPause := time.Duration(700+rand.Intn(700)) * time.Millisecond
+			select {
+			case <-time.After(readPause):
+			case <-ctx.Done():
+				return typingJIDs, false
+			}
+		}
 	}
 
 	totalDuration := calculateTypingDuration(message, cfg)
 	totalSec := totalDuration.Seconds()
 
-	log.Printf("✍️ [Digitando...] Simulando humano para %s (Duração total estimada: %.2fs com oscilação)", targetJID.User, totalSec)
+	log.Printf("✍️ [Digitando...] Simulando humano para %s (JIDs presença: %v | Duração: %.2fs)", targetJID.User, typingJIDs, totalSec)
 
-	// Se a digitação for longa (> 6 segundos), dividimos em rajadas naturais com micro-pausas
-	// (como alguém que digita uma oração, para brevemente para ler/pensar e continua)
-	if totalDuration > 6*time.Second {
+	// Se a digitação for longa (> 7 segundos), dividimos em 2 rajadas naturais com breve pausa de pensamento
+	if totalDuration > 7*time.Second {
 		burst1Ratio := 0.45 + (rand.Float64() * 0.15) // 45% a 60%
 		burst1 := time.Duration(float64(totalDuration) * burst1Ratio)
 		burst2 := totalDuration - burst1
-		microPause := time.Duration(600+rand.Intn(1000)) * time.Millisecond
+		microPause := time.Duration(550+rand.Intn(750)) * time.Millisecond
 
-		// Rajada 1: Digitando...
 		log.Printf("✍️ [Rajada 1] Digitando primeira parte (%.2fs)...", burst1.Seconds())
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresenceComposing, types.ChatPresenceMediaText)
-		select {
-		case <-time.After(burst1):
-		case <-ctx.Done():
-			return false
+		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, burst1) {
+			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+			return typingJIDs, false
 		}
 
-		if isCancelled() {
-			_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
-			return false
-		}
-
-		// Micro-pausa de reflexão humana (presença pausada)
-		log.Printf("⏸️ [Hesitação] Pausa de reflexão (%.2fs)...", microPause.Seconds())
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
+		// Micro-pausa breve de reflexão humana
+		log.Printf("⏸️ [Hesitação] Pausa breve (%.2fs)...", microPause.Seconds())
+		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
 		select {
 		case <-time.After(microPause):
 		case <-ctx.Done():
-			return false
+			return typingJIDs, false
 		}
 
 		if isCancelled() {
-			return false
+			return typingJIDs, false
 		}
 
-		// Rajada 2: Retomando digitação...
 		log.Printf("✍️ [Rajada 2] Concluindo mensagem (%.2fs)...", burst2.Seconds())
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresenceComposing, types.ChatPresenceMediaText)
-		select {
-		case <-time.After(burst2):
-		case <-ctx.Done():
-			return false
+		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, burst2) {
+			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+			return typingJIDs, false
 		}
 	} else {
-		// Mensagens mais curtas: digitação contínua
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresenceComposing, types.ChatPresenceMediaText)
-		select {
-		case <-time.After(totalDuration):
-		case <-ctx.Done():
-			return false
+		// Mensagens curtas: digitação contínua com renovação automática das bolinhas
+		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, totalDuration) {
+			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+			return typingJIDs, false
 		}
 	}
 
 	if isCancelled() {
-		_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
-		return false
+		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+		return typingJIDs, false
 	}
 
-	// Envia pausa de presença ao encerrar o texto
-	_ = s.client.SendChatPresence(ctx, targetJID, types.ChatPresencePaused, types.ChatPresenceMediaText)
-
-	// Pausa final natural humana antes de clicar em "Enviar" (800ms a 2000ms)
-	naturalPauseMs := 800 + rand.Intn(1200)
-	log.Printf("⏸️ [Pré-Disparo] Aguardando %dms de pausa natural humana antes de enviar...", naturalPauseMs)
+	// Mantém "digitando..." visível até o instante do disparo (pausa mínima de 200ms a 400ms, como pessoa apertando Enviar)
+	naturalPauseMs := 200 + rand.Intn(200)
 	select {
 	case <-time.After(time.Duration(naturalPauseMs) * time.Millisecond):
 	case <-ctx.Done():
-		return false
+		return typingJIDs, false
 	}
 
-	return !isCancelled()
+	return typingJIDs, !isCancelled()
 }
 
 func (s *ServiceManager) downloadAndUploadMedia(ctx context.Context, mediaURL string, caption string) (*waE2E.Message, error) {
@@ -824,12 +972,12 @@ func (s *ServiceManager) processQueueItem(ctx context.Context, item *QueueItem) 
 
 	typingCfg := cfg
 	if item.IsReply {
-		// Respostas de conversa têm digitação mais ágil (4s a 10s)
-		typingCfg.MinTypingSec = 4
-		typingCfg.MaxTypingSec = 10
-		typingCfg.TypingSpeedMs = 90
+		// Respostas de conversa têm digitação mais ágil (3s a 9s)
+		typingCfg.MinTypingSec = 3
+		typingCfg.MaxTypingSec = 9
+		typingCfg.TypingSpeedMs = 75
 	}
-	completed := s.simulateHumanTyping(ctx, item, targetJID, item.Message, typingCfg)
+	typingJIDs, completed := s.simulateHumanTyping(ctx, item, targetJID, item.Message, typingCfg)
 	if !completed {
 		log.Printf("🛑 [Envio Cancelado] Item %s cancelado durante a simulação de digitação. Abortando envio.", item.ID)
 		return
@@ -854,14 +1002,17 @@ func (s *ServiceManager) processQueueItem(ctx context.Context, item *QueueItem) 
 	s.queueMu.Lock()
 	if item.Status == "failed" {
 		s.queueMu.Unlock()
+		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
 		log.Printf("🛑 [Envio Cancelado] Item %s cancelado antes do disparo. Abortando envio.", item.ID)
 		return
 	}
 	s.queueMu.Unlock()
 
-	// Disparo Real no WhatsApp
+	// Disparo Real no WhatsApp (com "digitando..." ativo até o instante da entrega)
 	log.Printf("📤 [Disparo] Enviando mensagem %s para %s...", item.ID, targetJID)
 	sendResp, err := s.client.SendMessage(ctx, targetJID, waMsg)
+	// Encerra o indicador "digitando..." imediatamente após o envio
+	s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
 	if err != nil {
 		log.Printf("❌ [Erro WhatsApp] Falha ao enviar %s: %v", item.ID, err)
 		s.queueMu.Lock()
@@ -1713,6 +1864,12 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 	switch evt := rawEvt.(type) {
 	case *events.Connected:
 		log.Println("🟢 [WhatsApp] Conectado com sucesso à rede WhatsApp!")
+		go func() {
+			time.Sleep(1 * time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s.ensureOnlinePresence(ctx)
+		}()
 	case *events.Disconnected:
 		log.Println("⚠️ [WhatsApp] Conexão socket interrompida. Tentando reconexão automática...")
 		if s.client != nil && s.client.Store != nil && s.client.Store.ID != nil {
@@ -1792,6 +1949,12 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 		}
 
 		receivedAt := time.Now().UTC()
+		s.rememberLastInbound(senderPhone, lastInboundInfo{
+			MsgID:      evt.Info.ID,
+			ChatJID:    evt.Info.Chat,
+			SenderJID:  evt.Info.Sender,
+			ReceivedAt: receivedAt,
+		})
 		log.Printf("📩 [WhatsApp Inbound] Mensagem recebida de %s (ID: %s, PushName: %s, Sender: %s, Chat: %s): %s",
 			senderPhone, msgID, evt.Info.PushName, evt.Info.Sender, evt.Info.Chat, text)
 

@@ -52,17 +52,25 @@ export async function GET(request: Request) {
       updateWhatsAppConfig({ sent_today: effectiveDispatchedToday }).catch(() => {});
     }
 
-    // Se o microserviço Go estiver digitando ativamente para alguém na fila, sincroniza com o estado global
+    // Se o microserviço Go estiver digitando ativamente para alguém na fila ou no status, sincroniza com o estado global
     const typingQueueItem = (waQueue || []).find(q => q.status === 'typing');
-    if (typingQueueItem) {
-      const matchedLead = leads.find(l => isSamePhone(l.phone, typingQueueItem.phone));
+    const activeTypingPhone = typingQueueItem?.phone || (waStatus?.is_typing ? waStatus.typing_phone : undefined);
+
+    if (activeTypingPhone) {
+      const matchedLead = leads.find(l => isSamePhone(l.phone, activeTypingPhone));
       setCurrentlyTyping({
-        phone: typingQueueItem.phone,
+        phone: activeTypingPhone,
         company_name: matchedLead?.company_name || 'Contato WhatsApp',
-        started_at: typingQueueItem.created_at || new Date().toISOString(),
+        started_at: typingQueueItem?.created_at || new Date().toISOString(),
         estimated_duration_sec: 45,
-        message_preview: typingQueueItem.message?.slice(0, 80)
+        message_preview: typingQueueItem?.message?.slice(0, 80)
       });
+    } else if (waStatus && !waStatus.is_typing) {
+      // Limpa estado antigo se o WhatsApp confirmou que não está mais digitando (após 6s de carência para transição entre balões)
+      const prevTyping = getCurrentlyTyping();
+      if (prevTyping && Date.now() - new Date(prevTyping.started_at).getTime() > 6000) {
+        setCurrentlyTyping(null);
+      }
     }
 
     const nextSchedule = calculateNextDispatchSchedule(settings, leads, metrics);

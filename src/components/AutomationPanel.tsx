@@ -110,77 +110,86 @@ export const COPYWRITING_PRESETS: CopywritingPreset[] = [
   {
     id: 'curiosity_ia',
     category: 'Sites & Google/IA',
-    title: 'Curiosidade Extrema (Google & IAs)',
+    title: 'Social & Direto (Google e WhatsApp)',
     badge: '94% RESP.',
     description:
-      'Ativa curiosidade e aversão à perda apontando um detalhe pontual na presença digital.',
+      'Abertura leve, humana e curta puxando assunto sem parecer robô ou textão.',
     template:
-      'Olá, tudo bem? Notei o trabalho da {empresa} no setor de {segmento} em {cidade}. Estava analisando a presença de vocês no Google e em buscas por IA (como ChatGPT) e reparei num detalhe bem pontual que pode estar custando clientes. É você quem cuida dessa parte digital por aí?',
+      'Opa, tudo bem? 😊 Aqui é da equipe do Gustavo.\n\nVi o trabalho da {empresa} em {cidade} e curti bastante! A gente ajuda empresas de {segmento} a aparecerem melhor no Google e trazerem mais clientes pro WhatsApp. É você que cuida dessa parte por aí?',
   },
   {
     id: 'short_question',
     category: 'Quebra de Padrão',
-    title: 'Pergunta Curta & Direta',
+    title: 'Pergunta Curta & Social',
     badge: '96% RESP.',
     description:
-      'Micro-validação natural que soa como cliente real, gerando resposta rápida do decisor.',
+      'Micro-validação bem natural que gera resposta rápida do decisor.',
     template:
-      'Oi, tudo bem? Vi o contato da {empresa} aqui em {cidade}. Vocês ainda estão atendendo novos clientes no segmento de {segmento} este mês?',
+      'E aí, tudo bem? 😊 Vi o contato da {empresa} aqui em {cidade}.\n\nVocês ainda estão pegando novos clientes de {segmento} esse mês?',
   },
   {
     id: 'competitor_alert',
     category: 'Competitividade',
-    title: 'Alerta Construtivo (Concorrência)',
+    title: 'Toque Rápido (Google & IAs)',
     badge: '91% RESP.',
-    description: 'Pede permissão para enviar um diagnóstico rápido de 1 minuto.',
+    description: 'Pede permissão de forma leve para mandar um print rápido de 1 minuto.',
     template:
-      'Olá! Dei uma olhada no posicionamento da {empresa} em {cidade}. Vi que alguns concorrentes de {segmento} começaram a se posicionar no topo das IAs e buscas locais recentemente. Posso te enviar um print rápido de 1 minuto do que identifiquei sobre vocês?',
+      'Opa, tudo bem? Aqui é da equipe do Gustavo 😊\n\nDei uma olhada na {empresa} em {cidade} e vi uns concorrentes de {segmento} aparecendo na frente no Google e no ChatGPT. Posso te mandar um print rapidinho do que eu vi?',
   },
   {
     id: 'referral_partnership',
     category: 'Parceria',
-    title: 'Indicação de Clientes & Parceria',
+    title: 'Bate-papo de Parceria',
     badge: '89% RESP.',
-    description: 'Ativa reciprocidade perguntando sobre capacidade para novas indicações.',
+    description: 'Abertura leve e social perguntando sobre espaço para novas indicações.',
     template:
-      'Olá, equipe da {empresa}! Tudo bem? Frequentemente recebo demandas de clientes buscando serviços de {segmento} em {cidade}. Queria confirmar se vocês têm estrutura para receber novas indicações ou se o contato principal é outro?',
+      'Oi, pessoal da {empresa}! Tudo bem? 😊\n\nAqui é da equipe do Gustavo. Volta e meia chega gente procurando {segmento} em {cidade} — vocês estão pegando clientes novos por aí ou falo com outra pessoa?',
   },
   {
     id: 'mobile_conversion',
     category: 'Conversão Mobile',
-    title: 'Modernização Mobile & WhatsApp',
+    title: 'Site & WhatsApp no Celular',
     badge: '87% RESP.',
-    description: 'Aponta oportunidade prática de conversão no celular direto para o WhatsApp.',
+    description: 'Mostra de forma simples como melhorar contatos pelo celular.',
     template:
-      'Olá! Estava navegando em busca de referências em {segmento} aqui em {cidade} e encontrei a {empresa}. Reparei que a experiência no celular poderia converter muito mais contatos direto no WhatsApp de vocês. Tem 2 minutinhos para eu te mostrar como?',
+      'Opa, tudo bem? 😊 Aqui é da equipe do Gustavo.\n\nOlhei o site da {empresa} no celular e vi um detalhe simples que pode trazer bem mais gente chamando no WhatsApp de vocês. Posso te mostrar rapidinho?',
   },
   {
     id: 'ecoprev_trabalhista_direto',
     category: 'EcoPrev · Trabalhista',
-    title: 'Parceria Medicina Ocupacional + EcoPrev',
+    title: 'Parceria Medicina Ocupacional (Social)',
     badge: 'TRABALHISTA',
     description:
-      'Propõe parceria entre clínica de medicina ocupacional e escritórios trabalhistas para emissão de laudos periciais e previdenciários pelo EcoPrev.',
+      'Abertura curta, social e didática propondo parceria entre a clínica de medicina ocupacional e escritórios trabalhistas.',
     template: AUTOMATION_PROFILES.gustavo_ecoprev.initial_message_template,
   },
   {
     id: 'ecoprev_trabalhista_consultivo',
     category: 'EcoPrev · Trabalhista',
-    title: 'Parceria Médica Ocupacional (Consultivo)',
-    badge: 'CONSULTIVO',
+    title: 'EcoPrev Quebra-Gelo Super Curto',
+    badge: 'SOCIAL',
     description:
-      'Abertura consultiva propondo parceria com médicos especialistas em medicina ocupacional para laudos periciais e previdenciários antes de enviar o link.',
+      'Duas frases leves para puxar conversa natural antes de explicar a parceria e enviar o link.',
     template:
-      'Olá, tudo bem?\n\nVi que {empresa} atua com {segmento} em {cidade}. Estamos buscando parceiros para firmar uma parceria entre uma clínica especializada em medicina ocupacional e escritórios trabalhistas, disponibilizando médicos especialistas para elaborar laudos periciais, previdenciários e pareceres técnicos.\n\nFaz sentido conversarmos sobre essa parceria para o escritório?',
+      'E aí, tudo bem? 😊 Aqui é da equipe do Gustavo, da Ecoclinic.\n\nVi que vocês atuam na área trabalhista em {cidade}. Hoje vocês já têm algum médico do trabalho parceiro pros laudos periciais e previdenciários?',
+  },
+  {
+    id: 'ecoprev_trabalhista_com_link',
+    category: 'EcoPrev · Trabalhista',
+    title: 'Parceria EcoPrev (Com Link Curto)',
+    badge: 'COM LINK',
+    description:
+      'Versão curta e didática já enviando o site da plataforma EcoPrev.',
+    template:
+      'Opa, tudo bem? 😊 Aqui é da equipe do Gustavo, da Ecoclinic.\n\nA gente tá fechando parceria com escritórios trabalhistas em {cidade} pra disponibilizar médicos do trabalho pra laudos periciais e previdenciários pelo EcoPrev (https://ecoprev-ecosafety-4rh1.vercel.app/). Vocês costumam precisar disso por aí?',
   },
   {
     id: 'industrial_quote',
     category: 'B2B Industrial (Sérgio)',
-    title: 'Cotação Fabril & Insumos',
+    title: 'Sal Industrial (Direto & Social)',
     badge: '82% RESP.',
-    description: 'Ideal para compradores industriais com foco em custo direto por tonelada.',
-    template:
-      'Olá, tudo bem? Notei que a {empresa} atua no setor de {segmento} em {cidade}. Vocês utilizam sal industrial ou insumos químicos no processo produtivo? Tenho uma cotação direta de fábrica para comparar custos.',
+    description: 'Abertura curta e natural para compradores industriais.',
+    template: AUTOMATION_PROFILES.sergio.initial_message_template,
   },
 ];
 
@@ -2203,6 +2212,17 @@ export function AutomationPanel({
                       {formatPhoneDisplay(selectedLeadForChat.phone)} ·{' '}
                       {nomeProprio(selectedLeadForChat.city)}
                     </p>
+                    {((currentlyTyping && isSamePhone(currentlyTyping.phone, selectedLeadForChat.phone)) ||
+                      isSendingManual) && (
+                      <p className="text-[11px] font-medium text-[#0f6b43] flex items-center gap-1.5 mt-0.5">
+                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:0ms]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:150ms]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-bounce [animation-delay:300ms]" />
+                        </span>
+                        <span>digitando...</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -2366,6 +2386,21 @@ export function AutomationPanel({
                       </div>
                     );
                   })
+                )}
+                {((currentlyTyping && isSamePhone(currentlyTyping.phone, selectedLeadForChat.phone)) ||
+                  isSendingManual) && (
+                  <div className="flex flex-col items-end" aria-live="polite">
+                    <div className="px-3.5 py-2.5 rounded-[14px] rounded-tr-none bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs inline-flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:0ms]" />
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:150ms]" />
+                        <span className="w-2 h-2 rounded-full bg-[#0f6b43] animate-bounce [animation-delay:300ms]" />
+                      </span>
+                      <span className="text-[11px] font-medium">
+                        {isSendingManual ? 'Enviando...' : 'Digitando...'}
+                      </span>
+                    </div>
+                  </div>
                 )}
                 <div ref={chatBottomRef} />
               </div>

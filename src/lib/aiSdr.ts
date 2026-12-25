@@ -12,7 +12,8 @@ import {
   addAutomationMessage,
   updateAutomationLead,
   addAutomationLog,
-  getAutomationLeads
+  getAutomationLeads,
+  setCurrentlyTyping
 } from './automation';
 import { supabase } from './supabase';
 import { sendWhatsAppHumanBubbles, getWhatsAppInbound, clearWhatsAppInbound } from './whatsapp';
@@ -201,19 +202,29 @@ export function analyzeConversationTurns(history: AutomationMessage[]): Conversa
   const normLastOut = normalizeText(lastOutboundTurnText);
   const offeredNextStep =
     normLastOut.includes('posso pedir para o gustavo') ||
+    normLastOut.includes('posso pedir pro gustavo') ||
+    normLastOut.includes('pedir pro gustavo') ||
+    normLastOut.includes('peca pro gustavo') ||
     normLastOut.includes('faz sentido o gustavo') ||
     normLastOut.includes('gostaria que o gustavo') ||
     normLastOut.includes('gustavo te mandar') ||
     normLastOut.includes('gustavo te enviar') ||
     normLastOut.includes('gustavo te apresentar') ||
     normLastOut.includes('gustavo te mostrar') ||
+    normLastOut.includes('gustavo te chamar') ||
+    normLastOut.includes('te chamar rapidinho') ||
+    normLastOut.includes('te mostrar na pratica') ||
+    normLastOut.includes('te mostrar como funciona') ||
     normLastOut.includes('apresentar na pratica') ||
     normLastOut.includes('mostrar na pratica') ||
+    normLastOut.includes('te mandar uma analise') ||
     normLastOut.includes('enviar uma analise') ||
     normLastOut.includes('mandar uma analise') ||
     normLastOut.includes('enviar um diagnostico') ||
     normLastOut.includes('mandar um diagnostico') ||
     normLastOut.includes('nosso consultor te enviar') ||
+    normLastOut.includes('pedir pro nosso consultor') ||
+    normLastOut.includes('te mandar a tabela') ||
     normLastOut.includes('enviar a tabela') ||
     normLastOut.includes('enviar uma cotacao') ||
     normLastOut.includes('montarmos sua cotacao') ||
@@ -539,69 +550,97 @@ function buildEffectiveInboundText(incomingText: string, history: AutomationMess
 /**
  * Gera argumento consultivo personalizado por segmento para o Gustavo (Tech & Design Studio)
  */
+function buildSocialGreetingPrefix(incomingText: string): string {
+  const norm = normalizeText(incomingText);
+  const askedBack =
+    norm.includes('e voce') ||
+    norm.includes('e vc') ||
+    norm.includes('e por ai') ||
+    norm.includes('e contigo') ||
+    norm.includes('como vai') ||
+    norm.includes('como esta');
+  if (askedBack) {
+    return 'Tudo ótimo por aqui também! 😊';
+  }
+  if (
+    norm.includes('bom dia') ||
+    norm.includes('boa tarde') ||
+    norm.includes('boa noite') ||
+    norm === 'oi' ||
+    norm === 'ola' ||
+    norm === 'opa' ||
+    norm.includes('tudo bem')
+  ) {
+    return 'Opa, tudo ótimo por aqui! 😊';
+  }
+  return 'Que legal! 😊';
+}
+
+/**
+ * Gera argumento simples e didático por segmento para o Gustavo (Sites e Google/IA)
+ */
 function buildGustavoSegmentPitch(lead: AutomationLead): string {
   const seg = normalizeText(lead.segment || '');
   const company = lead.company_name || 'sua empresa';
   const city = lead.city || 'sua região';
 
   if (seg.includes('clinica') || seg.includes('medica') || seg.includes('odonto') || seg.includes('dentista') || seg.includes('saude')) {
-    return `Nós ajudamos clínicas em ${city} a captarem mais pacientes particulares pelo Google e por IAs (como ChatGPT), com páginas de alta conversão integradas ao WhatsApp.\n\nHoje vocês estão buscando aumentar a captação de pacientes particulares na ${company}?`;
+    return `A gente ajuda clínicas em ${city} a aparecerem melhor no Google e nas buscas por IA, trazendo mais pacientes direto pro WhatsApp. Hoje vocês estão buscando aumentar a agenda particular aí na ${company}?`;
   }
   if (seg.includes('advocacia') || seg.includes('advogado') || seg.includes('juridic')) {
-    return `Nosso studio estrutura o posicionamento digital de escritórios em ${city} para serem recomendados no Google e em buscas de IA quando clientes procuram especialistas na sua área.\n\nHoje vocês estão investindo na presença digital da ${company} ou captam mais por indicação?`;
+    return `A gente ajuda escritórios em ${city} a aparecerem melhor quando o cliente busca no Google ou no ChatGPT. Hoje vocês trabalham essa parte digital na ${company} ou vem mais por indicação?`;
   }
   if (seg.includes('imobiliaria') || seg.includes('construtora') || seg.includes('arquitetura') || seg.includes('engenharia')) {
-    return `Nós criamos sites de alta conversão e posicionamento no Google e IAs para destacar os projetos e imóveis da ${company} e atrair clientes mais qualificados no WhatsApp.\n\nVocês estão buscando melhorar a captação digital em ${city} atualmente?`;
+    return `A gente cria sites modernos e posiciona empresas no Google pra trazer mais gente chamando no WhatsApp. Vocês estão pensando em melhorar essa parte digital aí na ${company}?`;
   }
   if (seg.includes('contabil') || seg.includes('consultoria')) {
-    return `Nós ajudamos empresas de ${lead.segment || 'consultoria'} a gerarem mais demanda B2B posicionando a marca no topo do Google e nas recomendações de IA.\n\nHoje vocês captam clientes pelo digital ou mais por indicação na ${company}?`;
+    return `A gente ajuda empresas de ${lead.segment || 'consultoria'} a aparecerem melhor no Google e fecharem mais clientes pelo digital. Hoje vocês captam mais por indicação ou já investem no digital na ${company}?`;
   }
-  return `O Gustavo lidera um studio especializado em criação de sites de alta conversão, sistemas sob medida e posicionamento para empresas serem recomendadas no Google e em IAs.\n\nHoje vocês estão buscando ampliar a captação de clientes pelo digital na ${company}?`;
+  return `A gente ajuda empresas a terem um site mais moderno e aparecerem melhor no Google e nas buscas de IA, trazendo mais contatos no WhatsApp. Hoje vocês estão buscando melhorar isso aí na ${company}?`;
 }
 
 /**
- * Gera argumento técnico personalizado por segmento para o Sérgio (Sal Industrial / LeadCore)
+ * Gera argumento simples e direto para o Sérgio (Sal Industrial / LeadCore)
  */
 function buildSergioSegmentPitch(lead: AutomationLead): string {
   const company = lead.company_name || 'sua indústria';
   const details = guessSaltDetails(`${lead.company_name} ${lead.segment || ''}`);
-  const mainApp = details.applications[0]?.toLowerCase() || 'processos industriais';
   const mainTypes = details.types.slice(0, 2).join(' e ').toLowerCase() || 'sal grosso, moído e refinado';
 
-  return `Somos distribuidores diretos de ${mainTypes} de alta pureza para ${mainApp}, com fornecimento contínuo em sacaria de 25kg ou Big Bag.\n\nQual tipo de sal e volume aproximado vocês costumam utilizar por mês na ${company}?`;
+  return `A gente fornece ${mainTypes} direto da distribuidora, em sacos de 25kg ou Big Bag. Qual tipo de sal vocês mais usam aí na ${company} e mais ou menos quanto por mês?`;
 }
 
 /**
- * Gera argumento consultivo personalizado por segmento para o Gustavo EcoPrev (Direito Trabalhista)
+ * Gera argumento simples, social e didático para o Gustavo EcoPrev (Direito Trabalhista)
  */
 function buildGustavoEcoPrevPitch(lead: AutomationLead): string {
   const seg = normalizeText(lead.segment || '');
   const company = lead.company_name || 'seu escritório';
 
   if (seg.includes('empresarial') || seg.includes('patronal')) {
-    return `Na parceria com a Ecoclinic (clínica especializada em medicina ocupacional), o escritório envia exames, atestados e laudos pelo EcoPrev (${ECOPREV_URL}) e médicos do trabalho emitem pareceres técnicos padronizados com CID-10/CID-11, nexo causal e capacidade laborativa no timbrado oficial.\n\nHoje vocês costumam atender demandas trabalhistas empresariais em ${company} que precisam desse apoio médico-pericial?`;
+    return `Na prática, a gente conecta o escritório com médicos especialistas em medicina ocupacional da nossa clínica (Ecoclinic) pra fazer laudos periciais e pareceres 100% online. Vocês costumam ter casos trabalhistas aí na ${company} que precisam desse apoio?`;
   }
   if (seg.includes('previdenci') || seg.includes('acidente') || seg.includes('inss') || seg.includes('ocupacional')) {
-    return `Na parceria com a Ecoclinic (clínica especializada em medicina ocupacional), o escritório centraliza prontuários em PDF ou imagem no EcoPrev (${ECOPREV_URL}), a plataforma monta a linha do tempo clínica e médicos do trabalho emitem o parecer técnico oficial com CID-10/CID-11, nexo causal e concausalidade.\n\nHoje vocês atuam com frequência em casos de incapacidade ou acidente de trabalho que demandam laudo pericial?`;
+    return `Na prática, a gente conecta o escritório com médicos especialistas da nossa clínica de medicina ocupacional pra fazer laudos periciais e previdenciários tudo online. Vocês costumam pegar bastante caso de acidente ou incapacidade por aí?`;
   }
-  return `Na parceria com a Ecoclinic (clínica especializada em medicina ocupacional), disponibilizamos médicos especialistas em medicina ocupacional pelo EcoPrev (${ECOPREV_URL}) para organizar prontuários e emitir laudos periciais, previdenciários e pareceres técnicos com CID-10/CID-11, nexo causal e capacidade laborativa.\n\nHoje vocês costumam atuar em ${company} com casos trabalhistas ou previdenciários que precisam desse apoio médico-pericial?`;
+  return `Na prática, a gente conecta o escritório com médicos especialistas em medicina ocupacional da nossa clínica (Ecoclinic) pra fazer laudos periciais e previdenciários tudo online. Vocês costumam pegar casos aí na ${company} que precisam desse apoio?`;
 }
 
 /**
- * Gera uma explicação direta quando o lead pergunta "como funciona?" / "me explica melhor"
+ * Gera uma explicação curta e didática quando o lead pergunta "como funciona?" / "me explica melhor"
  */
 function buildHowItWorksReply(lead: AutomationLead, profile: AutomationProfileId): string {
   const company = lead.company_name || 'sua empresa';
 
   if (profile === 'gustavo_ecoprev') {
-    return `Funciona de forma simples e 100% online pelo EcoPrev (${ECOPREV_URL}): o escritório anexa exames, receitas e laudos em PDF ou imagem em um único protocolo e a plataforma organiza tudo em uma linha do tempo clínica com datas, CRM, medicações e CID-10/CID-11.\n\nEm seguida, um Médico do Trabalho da Ecoclinic revisa os documentos originais lado a lado e emite o Parecer Técnico Médico-Pericial no papel timbrado oficial com nexo causal e capacidade laborativa.\n\nSe fizer sentido para ${company}, posso pedir para o Gustavo te apresentar a parceria na prática?`;
+    return `É bem simples e 100% online pelo EcoPrev (${ECOPREV_URL}): você só sobe os exames e documentos do cliente por lá.\n\nA plataforma organiza tudo certinho e um médico especialista em medicina ocupacional da nossa clínica analisa e entrega o laudo pronto pro processo. Posso pedir pro Gustavo te mostrar na prática?`;
   }
 
   if (profile === 'sergio') {
-    return `Trabalhamos com fornecimento direto B2B de sal industrial (grosso, moído, refinado e micronizado) com laudo técnico de pureza, em sacaria de 25kg ou Big Bag de 1.000kg.\n\nPara prepararmos uma proposta certinha para a ${company}, qual tipo de sal e volume médio mensal vocês costumam utilizar?`;
+    return `É bem direto: a gente entrega sal industrial direto da distribuidora (sacos de 25kg ou Big Bag de 1.000kg), com entrega combinada.\n\nQual tipo de sal e volume médio por mês vocês usam na ${company} pra gente montar uma cotação?`;
   }
 
-  return `Nós analisamos como a ${company} aparece hoje no Google e nas buscas por IA (como ChatGPT e Perplexity) e estruturamos sites de alta conversão, SEO/GEO ou sistemas sob medida para gerar mais contatos qualificados.\n\nSe fizer sentido para a ${company}, posso pedir para o Gustavo te mandar uma análise rápida?`;
+  return `É bem simples: a gente analisa como a ${company} aparece hoje no Google e nas buscas de IA e monta um plano prático (site ou posicionamento) pra trazer mais gente chamando no WhatsApp.\n\nQuer que eu peça pro Gustavo te mandar uma análise rapidinha sem compromisso?`;
 }
 
 /**
@@ -634,8 +673,8 @@ async function analyzeHeuristic(
     return {
       replyMessage:
         profile === 'sergio'
-          ? 'Perfeito! Agradeço muito pelo retorno e pela atenção.\n\nSe precisarem de cotações no futuro, ficamos à disposição. Tenha um excelente dia! 🙏'
-          : 'Perfeito! Agradeço muito pelo retorno e pela atenção.\n\nQualquer coisa no futuro, estamos à disposição. Tenha um excelente dia! 🙏',
+          ? 'Tranquilo! Obrigado pelo retorno e pela atenção.\n\nSe precisarem de cotação no futuro, estamos por aqui. Ótimo dia! 🙏'
+          : 'Tranquilo! Obrigado pelo retorno e pela atenção.\n\nQualquer coisa no futuro, estamos à disposição. Ótimo dia! 🙏',
       interestLevel: 'none',
       qualificationStatus: 'disqualified',
       intent: 'not_interested',
@@ -650,10 +689,10 @@ async function analyzeHeuristic(
     return {
       replyMessage:
         profile === 'sergio'
-          ? 'Por nada!\n\nEm breve nosso consultor comercial fala com você. Tenha um excelente dia! 😊'
+          ? 'Por nada! 😊\n\nJá já nosso consultor comercial fala com você. Ótimo dia!'
           : profile === 'gustavo_ecoprev'
-            ? 'Por nada!\n\nEm breve o Gustavo fala com você para apresentar o EcoPrev. Tenha um excelente dia! 😊'
-            : 'Por nada!\n\nEm breve o Gustavo fala com você. Tenha um excelente dia! 😊',
+            ? 'Por nada! 😊\n\nJá já o Gustavo fala com você pra mostrar a parceria e o EcoPrev. Ótimo dia!'
+            : 'Por nada! 😊\n\nJá já o Gustavo fala com você. Ótimo dia!',
       interestLevel: 'high',
       qualificationStatus: 'qualified',
       intent: 'polite_closing',
@@ -672,30 +711,30 @@ async function analyzeHeuristic(
   if (locationPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       return {
-        replyMessage: `Nós somos de Mossoró - RN, maior polo salineiro do Brasil, e atendemos indústrias de todo o país com logística dedicada.\n\nQual tipo de sal e volume médio vocês costumam utilizar na ${lead.company_name}?`,
+        replyMessage: `A gente é de Mossoró - RN, mas entrega sal industrial pro Brasil todo! 😊\n\nQual tipo de sal e volume médio vocês usam por mês aí na ${lead.company_name}?`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: '[MORNO · Localização] Lead perguntou a localização; informado Mossoró - RN.',
+        notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN.',
         shouldNotifyHuman: false
       };
     }
     if (profile === 'gustavo_ecoprev') {
       return {
-        replyMessage: `O Gustavo e a Ecoclinic Medicina do Trabalho ficam em Mossoró - RN, mas atendemos escritórios de todo o Brasil de forma 100% online pelo EcoPrev.\n\nVocês atuam com casos trabalhistas ou previdenciários que precisam de laudo pericial? Se fizer sentido, posso pedir para o Gustavo te apresentar a parceria na prática.`,
+        replyMessage: `A gente (Gustavo e a clínica Ecoclinic) fica em Mossoró - RN, mas atende escritórios do Brasil todo 100% online pelo EcoPrev! 😊\n\nVocês costumam pegar casos aí que precisam de laudo pericial ou previdenciário?`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: '[MORNO · Localização] Lead perguntou a localização; informado Mossoró - RN (atendimento nacional online).',
+        notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN (atendimento nacional online).',
         shouldNotifyHuman: false
       };
     }
     return {
-      replyMessage: `Nós somos de Mossoró - RN e atendemos empresas de todo o Brasil de forma 100% digital.\n\nPosso pedir para o Gustavo te enviar uma análise rápida da presença digital da ${lead.company_name}?`,
+      replyMessage: `A gente é de Mossoró - RN, mas atende empresas do Brasil todo online! 😊\n\nPosso pedir pro Gustavo te mandar uma análise rapidinha da ${lead.company_name}?`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'curiosity',
-      notes: '[MORNO · Localização] Lead perguntou a localização; informado Mossoró - RN.',
+      notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN.',
       shouldNotifyHuman: false
     };
   }
@@ -741,8 +780,41 @@ async function analyzeHeuristic(
     // Segue fluxo normal
   }
 
-  // 3. Dúvidas exploratórias ("como funciona?", "me explica melhor", "quais laudos?", "quero saber mais")
-  // -> NUNCA qualifica nem deixa no vácuo; responde de forma objetiva e convida para o próximo passo!
+  // 3. Caso o lead pergunte "quem fala?" / "de qual empresa?" / "do que se trata?" -> se apresenta de forma social ANTES de explicar!
+  const whoIsSpeakingPatterns = ['quem fala', 'quem e', 'quem gostaria', 'de qual empresa', 'que empresa', 'do que se trata', 'sobre o que'];
+  if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
+    if (profile === 'sergio') {
+      return {
+        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio, da LeadCore Sal Industrial 😊\n\nA gente fornece sal industrial direto da distribuidora. Vocês costumam usar sal aí na ${lead.company_name}?`,
+        interestLevel: 'low',
+        qualificationStatus: 'chatting',
+        intent: 'identity_check',
+        notes: `[FRIO · Identificação] Lead perguntou quem fala. Apresentada equipe do Sérgio de forma leve.`,
+        shouldNotifyHuman: false
+      };
+    }
+    if (profile === 'gustavo_ecoprev') {
+      return {
+        replyMessage: `Oi! Aqui é da equipe comercial do Gustavo, da Ecoclinic (clínica de medicina ocupacional) 😊\n\nEstamos procurando escritórios trabalhistas parceiros pra disponibilizar médicos especialistas pra fazer laudos periciais e previdenciários. Vocês costumam precisar desse apoio aí?`,
+        interestLevel: 'low',
+        qualificationStatus: 'chatting',
+        intent: 'identity_check',
+        notes: `[FRIO · Identificação] Lead perguntou quem fala. Apresentada equipe do Gustavo/Ecoclinic de forma social.`,
+        shouldNotifyHuman: false
+      };
+    }
+    return {
+      replyMessage: `Oi! Aqui é da equipe comercial do Gustavo 😊\n\nA gente ajuda empresas a terem um site mais moderno e aparecerem melhor no Google pra trazer mais clientes no WhatsApp. Vocês costumam investir nessa parte digital aí?`,
+      interestLevel: 'low',
+      qualificationStatus: 'chatting',
+      intent: 'identity_check',
+      notes: `[FRIO · Identificação] Lead perguntou quem fala. Apresentada equipe do Gustavo de forma leve.`,
+      shouldNotifyHuman: false
+    };
+  }
+
+  // 4. Dúvidas exploratórias ("como funciona?", "me explica melhor", "quais laudos?", "quero saber mais")
+  // -> NUNCA qualifica nem deixa no vácuo; responde de forma simples e didática!
   if (isExploratoryQuestion(combinedText)) {
     return {
       replyMessage: buildHowItWorksReply(lead, profile),
@@ -754,49 +826,16 @@ async function analyzeHeuristic(
     };
   }
 
-  // 4. Caso o lead pergunte "quem fala?" / "de qual empresa?" (se não pegou acima)
-  const whoIsSpeakingPatterns = ['quem fala', 'quem e', 'quem gostaria', 'de qual empresa', 'que empresa'];
-  if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
-    if (profile === 'sergio') {
-      return {
-        replyMessage: `Aqui é da equipe comercial da LeadCore Sal Industrial.\n\n${buildSergioSegmentPitch(lead)}`,
-        interestLevel: 'low',
-        qualificationStatus: 'chatting',
-        intent: 'identity_check',
-        notes: `[FRIO · Identificação] Lead perguntou quem fala. Explicado fornecimento de sal industrial.`,
-        shouldNotifyHuman: false
-      };
-    }
-    if (profile === 'gustavo_ecoprev') {
-      return {
-        replyMessage: `Aqui é da equipe do Gustavo, estamos firmando parceria entre a Ecoclinic (clínica especializada em medicina ocupacional) e escritórios trabalhistas por meio do EcoPrev (${ECOPREV_URL}).\n\n${buildGustavoEcoPrevPitch(lead)}`,
-        interestLevel: 'low',
-        qualificationStatus: 'chatting',
-        intent: 'identity_check',
-        notes: `[FRIO · Identificação] Lead perguntou quem fala. Explicada parceria de medicina ocupacional e EcoPrev.`,
-        shouldNotifyHuman: false
-      };
-    }
-    return {
-      replyMessage: `Aqui é da equipe do Gustavo, nosso studio é especializado em posicionamento no Google/IAs, sites de alta conversão e sistemas sob medida.\n\n${buildGustavoSegmentPitch(lead)}`,
-      interestLevel: 'low',
-      qualificationStatus: 'chatting',
-      intent: 'identity_check',
-      notes: `[FRIO · Identificação] Lead perguntou quem fala. Explicado trabalho do studio do Gustavo.`,
-      shouldNotifyHuman: false
-    };
-  }
-
   // 5. Dúvidas técnicas específicas por perfil
   if (profile === 'sergio') {
     const logisticsPatterns = ['pedido minimo', 'quantidade minima', 'sacaria', 'big bag', 'frete', 'entrega', 'laudo', 'granulometria'];
     if (logisticsPatterns.some(p => normIncoming.includes(p))) {
       return {
-        replyMessage: `Trabalhamos tanto com sacaria de 25kg quanto Big Bag de 1.000kg, com laudo técnico de pureza e entrega programada para ${lead.city || 'sua região'}.\n\nQual tipo de sal e volume médio vocês costumam utilizar na ${lead.company_name} para montarmos sua cotação?`,
+        replyMessage: `A gente trabalha com sacos de 25kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\nQual tipo de sal e volume aproximado vocês costumam usar por mês na ${lead.company_name}?`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: `[MORNO · Logística] Lead tirou dúvida técnica sobre fornecimento de sal.`,
+        notes: `[MORNO · Logística] Lead tirou dúvida sobre entrega/embalagem de sal.`,
         shouldNotifyHuman: false
       };
     }
@@ -820,16 +859,17 @@ async function analyzeHeuristic(
     }
   }
 
-  // 6. Resposta curta/ambígua ("sim", "sou eu", "pode falar", "atuamos sim", saudações) -> NUNCA qualifica! Avança a descoberta!
+  // 6. Resposta curta/ambígua ("sim", "sou eu", "pode falar", "atuamos sim", saudações) -> NUNCA qualifica! Conversa social e avança a descoberta!
   const isBare = isBareAffirmativeOrGreeting(combinedText);
   const interestAfterReply: InterestLevel =
     isBare && turns.aiResponseTurns === 0 ? 'low' : 'medium';
   const stageTag = interestAfterReply === 'low' ? 'FRIO · Abertura' : 'MORNO · Em descoberta';
+  const greetingPrefix = buildSocialGreetingPrefix(incomingText);
 
   if (profile === 'sergio') {
     if (turns.aiResponseTurns === 0) {
       return {
-        replyMessage: `Ótimo, prazer falar com você! 😊\n\n${buildSergioSegmentPitch(lead)}`,
+        replyMessage: `${greetingPrefix}\n\n${buildSergioSegmentPitch(lead)}`,
         interestLevel: interestAfterReply,
         qualificationStatus: 'chatting',
         intent: isBare ? 'fit_confirmed' : 'greeting',
@@ -838,7 +878,7 @@ async function analyzeHeuristic(
       };
     }
     return {
-      replyMessage: `Entendi perfeitamente!\n\nSe vocês utilizam sal grosso, moído ou refinado na operação da ${lead.company_name}, posso pedir para nosso consultor te enviar a tabela atualizada direto da salina. Pode ser por aqui mesmo?`,
+      replyMessage: `Show de bola! 😊\n\nPosso pedir pro nosso consultor te mandar a tabela atualizada direto da salina por aqui mesmo?`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'fit_confirmed',
@@ -850,16 +890,16 @@ async function analyzeHeuristic(
   if (profile === 'gustavo_ecoprev') {
     if (turns.aiResponseTurns === 0) {
       return {
-        replyMessage: `Que ótimo falar com você! 😊\n\n${buildGustavoEcoPrevPitch(lead)}`,
+        replyMessage: `${greetingPrefix}\n\n${buildGustavoEcoPrevPitch(lead)}`,
         interestLevel: interestAfterReply,
         qualificationStatus: 'chatting',
         intent: isBare ? 'fit_confirmed' : 'greeting',
-        notes: `[${stageTag}] Resposta inicial ("${incomingText.slice(0, 75)}"). Apresentada parceria EcoPrev e feita pergunta de descoberta.`,
+        notes: `[${stageTag}] Resposta inicial ("${incomingText.slice(0, 75)}"). Explicada parceria de forma simples e feita pergunta de descoberta.`,
         shouldNotifyHuman: false
       };
     }
     return {
-      replyMessage: `Perfeito!\n\nPosso pedir para o Gustavo te apresentar a parceria com os médicos especialistas em medicina ocupacional e mostrar o EcoPrev (${ECOPREV_URL}) na prática para ${lead.company_name}?`,
+      replyMessage: `Show de bola! 😊\n\nPosso pedir pro Gustavo te chamar rapidinho pra te mostrar como funciona a parceria e o EcoPrev (${ECOPREV_URL}) na prática?`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'fit_confirmed',
@@ -870,17 +910,17 @@ async function analyzeHeuristic(
 
   if (turns.aiResponseTurns === 0) {
     return {
-      replyMessage: `Prazer em falar com você! 😊\n\n${buildGustavoSegmentPitch(lead)}`,
+      replyMessage: `${greetingPrefix}\n\n${buildGustavoSegmentPitch(lead)}`,
       interestLevel: interestAfterReply,
       qualificationStatus: 'chatting',
       intent: isBare ? 'fit_confirmed' : 'greeting',
-      notes: `[${stageTag}] Resposta inicial ("${incomingText.slice(0, 75)}"). Apresentado diagnóstico digital e feita pergunta de descoberta.`,
+      notes: `[${stageTag}] Resposta inicial ("${incomingText.slice(0, 75)}"). Explicado trabalho de forma simples e feita pergunta de descoberta.`,
       shouldNotifyHuman: false
     };
   }
 
   return {
-    replyMessage: `Perfeito!\n\nPosso pedir para o Gustavo te mandar uma análise rápida por aqui mesmo mostrando as oportunidades que identificamos para a ${lead.company_name}?`,
+    replyMessage: `Legal! 😊\n\nPosso pedir pro Gustavo te mandar uma análise rapidinha por aqui mesmo mostrando o que dá pra melhorar na ${lead.company_name}?`,
     interestLevel: 'medium',
     qualificationStatus: 'chatting',
     intent: 'fit_confirmed',
@@ -1091,23 +1131,26 @@ async function callLLM(
 
     const ecoPrevContext =
       activeProfile === 'gustavo_ecoprev'
-        ? `\nContexto Verificado do Produto EcoPrev (Ecoclinic Medicina do Trabalho):\n- Site oficial: ${ECOPREV_URL}\n- Parceria: clínica especializada em medicina ocupacional (Ecoclinic) + advogados e escritórios trabalhistas/previdenciários, disponibilizando médicos especialistas em medicina ocupacional para laudos periciais, previdenciários, trabalhistas e pareceres técnicos.\n- Fluxo em 4 etapas: (1) envio do dossiê em PDF/imagem e relato ocupacional em protocolo único; (2) triagem inteligente automática com linha do tempo clínica (datas, médicos assistentes, CRM, medicações, CID-10/CID-11); (3) revisão lado a lado por Médico do Trabalho da Ecoclinic com autonomia clínica total; (4) entrega do Parecer Técnico Médico-Pericial no papel timbrado oficial com código verificável (ECO-...).\n- Estrutura oficial do parecer: 1. Histórico Profissional e Queixa Principal | 2. Análise Documental e de Imagens | 3. Discussão Técnica e Nexo Causal (concausalidade e capacidade laborativa) | 4. Conclusão Pericial.\n- Planos/valores/prazos: NÃO constam publicamente no site. NUNCA invente preços, prazos ou estatísticas — encaminhe ao Gustavo para demonstração e informações comerciais exatas.`
+        ? `\nContexto Verificado do EcoPrev (Ecoclinic Medicina do Trabalho):
+- Resumo simples e didático (USE ESSE TOM LEVE NA CONVERSA): Parceria entre a clínica de medicina ocupacional Ecoclinic e escritórios/advogados trabalhistas, disponibilizando médicos especialistas em medicina ocupacional pra fazer laudos periciais, previdenciários e pareceres técnicos de forma 100% online pelo EcoPrev (${ECOPREV_URL}). O escritório envia os exames e documentos do cliente, a plataforma organiza tudo e um médico do trabalho da clínica analisa e entrega o laudo pronto pro processo.
+- Detalhes técnicos (SÓ mencione se o lead perguntar explicitamente detalhes técnicos — NÃO despeje sem perguntarem): aceita PDF/imagem em protocolo único; monta linha do tempo clínica com datas, médicos, CRM, medicações e CID-10/CID-11; revisão lado a lado pelo Médico do Trabalho da Ecoclinic; parecer no papel timbrado oficial com código verificável (ECO-...) cobrindo histórico profissional, análise documental, nexo causal/concausalidade/capacidade laborativa e conclusão pericial.
+- Planos/valores/prazos: NÃO constam no site. NUNCA invente preços, prazos ou estatísticas — encaminhe ao Gustavo.`
         : '';
 
     const fallbackPrompt =
       activeProfile === 'gustavo_ecoprev'
-        ? `Você é o assistente comercial do Gustavo buscando firmar parcerias entre a Ecoclinic (clínica especializada em medicina ocupacional) e advogados e escritórios trabalhistas, disponibilizando médicos especialistas em medicina ocupacional para laudos periciais, previdenciários e pareceres técnicos por meio da plataforma EcoPrev (${ECOPREV_URL}).`
+        ? `Você é o agente comercial da equipe do Gustavo, da Ecoclinic (clínica de medicina ocupacional), conversando pelo WhatsApp de forma social, leve e didática para firmar parcerias com advogados e escritórios trabalhistas (laudos periciais e previdenciários pelo EcoPrev: ${ECOPREV_URL}).`
         : activeProfile === 'sergio'
-          ? 'Você é o SDR da distribuidora de sal industrial LeadCore.'
-          : 'Você é o assistente comercial do Gustavo (Studio de Desenvolvimento Web & Branding).';
+          ? 'Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial), conversando pelo WhatsApp de forma leve, social e direta.'
+          : 'Você é o agente comercial da equipe do Gustavo (Studio de Sites, Sistemas e Marca), conversando pelo WhatsApp de forma leve, social e didática.';
 
     const consultantName = activeProfile === 'sergio' ? 'nosso consultor comercial' : 'o Gustavo';
     const nextStepLabel =
       activeProfile === 'sergio'
-        ? 'uma cotação personalizada (perguntando tipo de sal e volume médio mensal)'
+        ? 'uma cotação rápida (perguntando tipo de sal e volume médio mensal)'
         : activeProfile === 'gustavo_ecoprev'
-          ? 'uma apresentação prática da parceria e do EcoPrev com o Gustavo'
-          : 'uma análise rápida da presença digital com o Gustavo';
+          ? 'uma conversa rápida com o Gustavo pra mostrar a parceria e o EcoPrev na prática'
+          : 'uma análise rapidinha com o Gustavo';
 
     const disqualifyExamples =
       activeProfile === 'sergio'
@@ -1127,18 +1170,24 @@ DADOS DO LEAD ATUAL:
 - A IA já ofereceu handoff/demo/cotação no último turno? ${turns.lastOutboundOfferedHandoff ? 'SIM' : 'NÃO'}
 ${evolutionaryContext}
 
+ESTILO WHATSAPP SOCIAL, CURTO E DIDÁTICO (PRIORIDADE MÁXIMA):
+- Fale como uma pessoa real, simpática e social digitando no celular ("Opa", "Tudo ótimo por aqui!", "Que legal!", "É bem simples na prática").
+- SEJA SOCIAL PRIMEIRO: se o lead cumprimentar ("e aí, tudo bem?", "bom dia", "tudo ótimo e você?") ou perguntar "quem fala?", responda com simpatia e se apresente naturalmente (equipe comercial do ${activeProfile === 'sergio' ? 'Sérgio' : activeProfile === 'gustavo_ecoprev' ? 'Gustavo, da Ecoclinic' : 'Gustavo'}) antes de continuar o assunto.
+- PROIBIDO MEMORANDO OU TEXTÃO: use NO MÁXIMO 2 balões bem curtos separados por \\n\\n (ideal até 240 caracteres no total; nunca passe de 320 caracteres). Cada balão deve ter só 1 ou 2 frases curtinhas!
+- ZERO JARGÃO TÉCNICO DESNECESSÁRIO: explique tudo em português simples e didático. NÃO jogue termos pesados como "CID-10/CID-11", "concausalidade", "capacidade laborativa", "dossiê clínico em protocolo único", "papel timbrado oficial", "SEO/GEO", "Generative Engine Optimization" — só mencione se o lead perguntar especificamente por eles.
+
 REGRAS DE VERACIDADE E LOCALIZAÇÃO (RIGOR ABSOLUTO):
-- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores, planos, prazos, nomes de clientes, estatísticas ou condições comerciais. Se perguntarem, diga com transparência que ${consultantName} passará essa informação exata.
-- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/${activeProfile === 'sergio' ? 'a empresa' : activeProfile === 'gustavo_ecoprev' ? 'o Gustavo e a Ecoclinic Medicina do Trabalho' : 'Gustavo'} é de Mossoró - RN e atende todo o Brasil. SÓ mencione Mossoró - RN SE o lead perguntar explicitamente de onde vocês são ou onde ficam.
+- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores, planos, prazos, nomes de clientes, estatísticas ou condições comerciais. Se perguntarem, diga naturalmente que ${consultantName} passa certinho em seguida.
+- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/${activeProfile === 'sergio' ? 'a empresa' : activeProfile === 'gustavo_ecoprev' ? 'o Gustavo e a Ecoclinic' : 'Gustavo'} é de Mossoró - RN e atende o Brasil todo. SÓ mencione Mossoró - RN SE o lead perguntar explicitamente de onde vocês são ou onde ficam.
 - ANTI-REPETIÇÃO: Leia todo o histórico. NUNCA repita a mensagem inicial nem faça uma pergunta que o lead já respondeu.
 
 RUBRICA INTELIGENTE DE CLASSIFICAÇÃO E QUALIFICAÇÃO (SEGUIR À RISCA):
 1. "chatting" com interestLevel "low" (FRIO / Abertura ou URA):
    - Saudações ("olá", "bom dia", "tudo bem?"), respostas automáticas/URA de WhatsApp Business (neste caso devolva replyMessage: ""), confirmações vagas de 1 palavra ("sim", "ok", "sou eu", "pode falar", "quem fala?").
-   - REGRA CRÍTICA: Um simples "sim", "sou eu", "pode falar" ou "atuamos sim" no início da conversa NUNCA é "qualified"! Responda de forma natural, explique o valor da proposta sem repetir o texto inicial e faça 1 pergunta de descoberta para entender a demanda real.
+   - REGRA CRÍTICA: Um simples "sim", "sou eu", "pode falar" ou "atuamos sim" no início da conversa NUNCA é "qualified"! Responda de forma social e leve, explique de um jeito simples sem repetir o texto inicial e faça 1 pergunta curta pra entender se eles têm demanda.
 2. "chatting" com interestLevel "medium" (MORNO / Curiosidade ou Fit em Descoberta):
    - Lead perguntou "como funciona?", "me explica melhor", "o que fazem?", "quais laudos?", "como funciona a parceria?", "interessante" ou confirmou fit ("atuamos com trabalhista", "usamos sal") SEM ainda pedir preço/proposta/demonstração nem confirmar handoff após oferta prévia.
-   - NUNCA qualifique e silencie deixando uma pergunta sem resposta! RESPONDA a dúvida claramente em 2 frases curtas e convide para ${nextStepLabel}.
+   - NUNCA qualifique e silencie deixando uma pergunta sem resposta! RESPONDA a dúvida de forma simples e didática em 2 balõezinhos curtos e convide para ${nextStepLabel}.
 3. "qualified" com interestLevel "high" (QUENTE / Pronto para Handoff Humano -> replyMessage: "", shouldNotifyHuman: true):
    - SOMENTE atribua "qualified" quando houver SINAL COMERCIAL CONCRETO (sem negação):
      a) Pediu explicitamente preço, valor, planos, orçamento, cotação, tabela, proposta, credenciamento, demonstração, reunião ou ligação.
@@ -1147,15 +1196,15 @@ RUBRICA INTELIGENTE DE CLASSIFICAÇÃO E QUALIFICAÇÃO (SEGUIR À RISCA):
 4. "disqualified" com interestLevel "none" (DESCARTADO / Sem interesse -> shouldNotifyHuman: false):
    ${disqualifyExamples}
    - OU pediu para parar de enviar mensagens / número errado.
-   - NUNCA insista, NÃO contorne a objeção e NÃO faça novas perguntas: apenas agradeça e se despeça cordialmente em 2 frases curtas.
+   - NUNCA insista, NÃO contorne a objeção e NÃO faça novas perguntas: apenas agradeça e se despeça cordialmente em 2 frases bem curtas.
 
-FORMATAÇÃO DE WHATSAPP HUMANIZADO:
-- Divida sempre "replyMessage" em 2 ou 3 frases curtas separadas por quebra de linha dupla (\\n\\n) para entrega em balões naturais.
+FORMATAÇÃO FINAL:
+- Em "replyMessage", escreva 2 balões curtos separados por quebra de linha dupla (\\n\\n) — ou '' se qualified ou URA automática.
 - Em "notes", escreva um resumo curto e útil para o vendedor começando com a temperatura: "[QUENTE · ...]", "[MORNO · ...]", "[FRIO · ...]" ou "[DESCARTADO · ...]".
 
 Responda ESTRITAMENTE em JSON válido:
 {
-  "replyMessage": "Resposta curta em 2-3 frases separadas por \\n\\n (ou '' se qualified ou URA automática).",
+  "replyMessage": "2 balões curtos separados por \\n\\n (máximo ~240 caracteres, tom social e didático — ou '' se qualified ou URA).",
   "interestLevel": "high" | "medium" | "low" | "none",
   "qualificationStatus": "qualified" | "disqualified" | "chatting",
   "intent": "greeting" | "auto_reply" | "identity_check" | "curiosity" | "fit_confirmed" | "objection" | "pricing_or_demo" | "ready_for_handoff" | "not_interested" | "polite_closing",
@@ -1795,6 +1844,13 @@ export async function processIncomingWhatsAppMessage(
 
   if (analysis.replyMessage && !isWithinCooldown) {
     lastAiReplyTimestampByPhone.set(canonicalDigits, Date.now());
+    setCurrentlyTyping({
+      phone: targetPhone,
+      company_name: currentLead.company_name,
+      started_at: new Date().toISOString(),
+      estimated_duration_sec: Math.max(8, Math.min(35, Math.round(analysis.replyMessage.length * 0.14))),
+      message_preview: analysis.replyMessage.slice(0, 80)
+    });
     try {
       const sendRes = await sendWhatsAppHumanBubbles(
         {
@@ -1814,6 +1870,8 @@ export async function processIncomingWhatsAppMessage(
       const msg = err instanceof Error ? err.message : 'Erro desconhecido';
       console.error('[AI SDR] Falha ao enviar resposta no WhatsApp:', err);
       await addAutomationLog('error', `⚠️ Erro de conexão ao responder ${currentLead.company_name}: ${msg}`, targetPhone);
+    } finally {
+      setCurrentlyTyping(null);
     }
   } else if (analysis.replyMessage && isWithinCooldown) {
     console.log(`[AI SDR Anti-Spam] Resposta suprimida para ${targetPhone}: mensagem recente já enviada há menos de 8s.`);

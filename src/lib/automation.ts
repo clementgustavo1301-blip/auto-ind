@@ -43,6 +43,7 @@ import {
   ECOPREV_URL,
   isAutomationProfileId,
   resolveAutomationProfileId,
+  upgradeLegacyProfileCopy,
   type AutomationProfilePreset
 } from './automationProfiles';
 export {
@@ -94,6 +95,11 @@ gState.__inMemoryMessages = inMemoryMessages;
 
 function sanitizeSettingsObject(raw: Partial<AutomationSettings>): AutomationSettings {
   const base = gState.__inMemorySettings || DEFAULT_AUTOMATION_SETTINGS;
+  const resolvedProfile = resolveAutomationProfileId(raw.profile || base.profile || 'gustavo');
+  const rawTemplate = raw.initial_message_template ?? base.initial_message_template ?? DEFAULT_AUTOMATION_SETTINGS.initial_message_template;
+  const rawPrompt = raw.ai_prompt ?? base.ai_prompt ?? DEFAULT_AUTOMATION_SETTINGS.ai_prompt;
+  const upgraded = upgradeLegacyProfileCopy(resolvedProfile, rawTemplate, rawPrompt);
+
   const merged: AutomationSettings = {
     ...DEFAULT_AUTOMATION_SETTINGS,
     ...base,
@@ -105,18 +111,18 @@ function sanitizeSettingsObject(raw: Partial<AutomationSettings>): AutomationSet
     end_hour: (raw.end_hour ?? base.end_hour ?? DEFAULT_AUTOMATION_SETTINGS.end_hour).trim() || '17:30',
     work_days_only: Boolean(raw.work_days_only ?? base.work_days_only ?? false),
     is_active: Boolean(raw.is_active ?? base.is_active ?? false),
-    profile: (raw.profile || base.profile || 'gustavo') as any,
+    profile: resolvedProfile as any,
     target_segments: Array.isArray(raw.target_segments) && raw.target_segments.length > 0
       ? raw.target_segments
       : (Array.isArray(base.target_segments) && base.target_segments.length > 0 ? base.target_segments : DEFAULT_AUTOMATION_SETTINGS.target_segments),
     target_cities: Array.isArray(raw.target_cities) && raw.target_cities.length > 0
       ? raw.target_cities
       : (Array.isArray(base.target_cities) && base.target_cities.length > 0 ? base.target_cities : DEFAULT_AUTOMATION_SETTINGS.target_cities),
-    initial_message_template: raw.initial_message_template ?? base.initial_message_template ?? DEFAULT_AUTOMATION_SETTINGS.initial_message_template,
+    initial_message_template: upgraded.template ?? rawTemplate,
     ai_provider: (raw.ai_provider || base.ai_provider || 'gemini') as any,
     ai_api_key: raw.ai_api_key ?? base.ai_api_key ?? process.env.GEMINI_API_KEY ?? '',
     ai_model: raw.ai_model || base.ai_model || 'gemini-3.5-flash-lite',
-    ai_prompt: raw.ai_prompt ?? base.ai_prompt ?? DEFAULT_AUTOMATION_SETTINGS.ai_prompt,
+    ai_prompt: upgraded.prompt ?? rawPrompt,
     excluded_phones: Array.isArray(raw.excluded_phones)
       ? raw.excluded_phones
       : (Array.isArray(base.excluded_phones) ? base.excluded_phones : [])
