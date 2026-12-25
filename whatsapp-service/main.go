@@ -620,15 +620,15 @@ func (s *ServiceManager) clearLastInboundMsgID(rawPhone string) {
 	s.lastInboundMu.Unlock()
 }
 
-func (s *ServiceManager) ensureOnlinePresence(ctx context.Context) {
+func (s *ServiceManager) setPresenceState(ctx context.Context, state types.Presence) {
 	if s.client == nil || !s.client.IsConnected() || !s.client.IsLoggedIn() {
 		return
 	}
 	if s.client.Store != nil && strings.TrimSpace(s.client.Store.PushName) == "" {
 		s.client.Store.PushName = "Atendimento"
 	}
-	if err := s.client.SendPresence(ctx, types.PresenceAvailable); err != nil {
-		log.Printf("⚠️ [Presence] Não foi possível marcar presença online (Available): %v", err)
+	if err := s.client.SendPresence(ctx, state); err != nil {
+		log.Printf("⚠️ [Presence] Não foi possível atualizar presença (%s): %v", state, err)
 	}
 }
 
@@ -715,15 +715,17 @@ func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueIte
 	}
 	typingJIDs := s.getTypingTargetJIDs(ctx, targetJID, rawPhone)
 
-	if isCancelled() {
+	abortTyping := func() ([]types.JID, bool) {
 		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+		s.setPresenceState(ctx, types.PresenceUnavailable)
 		return typingJIDs, false
 	}
 
-	// 1. Garante presença online (obrigatório no protocolo WhatsApp MD para o destinatário ver "digitando...")
-	s.ensureOnlinePresence(ctx)
+	if isCancelled() {
+		return abortTyping()
+	}
 
-	// 2. Se for resposta a um lead, marca a última mensagem recebida como lida antes de começar a digitar
+	// 1. Se for resposta a um lead, marca a última mensagem recebida como lida antes de começar a digitar (ainda offline)
 	if item != nil && item.IsReply {
 		if info, ok := s.getLastInbound(rawPhone); ok && info.MsgID != "" && !info.ChatJID.IsEmpty() {
 			if err := s.client.MarkRead(ctx, []types.MessageID{info.MsgID}, time.Now(), info.ChatJID, info.SenderJID); err != nil {
@@ -737,15 +739,23 @@ func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueIte
 			select {
 			case <-time.After(readPause):
 			case <-ctx.Done():
-				return typingJIDs, false
+				return abortTyping()
 			}
 		}
+	}
+
+	if isCancelled() {
+		return abortTyping()
 	}
 
 	totalDuration := calculateTypingDuration(message, cfg)
 	totalSec := totalDuration.Seconds()
 
 	log.Printf("✍️ [Digitando...] Simulando humano para %s (JIDs presença: %v | Duração: %.2fs)", targetJID.User, typingJIDs, totalSec)
+
+	// 2. Ativa presença APENAS no instante em que começa a digitar (volta a offline logo após enviar o balão!)
+	// Isso garante que o destinatário veja "digitando..." sem deixar o aparelho preso como "online" 24h.
+	s.setPresenceState(ctx, types.PresenceAvailable)
 
 	// Se a digitação for longa (> 7 segundos), dividimos em 2 rajadas naturais com breve pausa de pensamento
 	if totalDuration > 7*time.Second {
@@ -756,8 +766,7 @@ func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueIte
 
 		log.Printf("✍️ [Rajada 1] Digitando primeira parte (%.2fs)...", burst1.Seconds())
 		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, burst1) {
-			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
-			return typingJIDs, false
+			return abortTyping()
 		}
 
 		// Micro-pausa breve de reflexão humana
@@ -766,29 +775,26 @@ func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueIte
 		select {
 		case <-time.After(microPause):
 		case <-ctx.Done():
-			return typingJIDs, false
+			return abortTyping()
 		}
 
 		if isCancelled() {
-			return typingJIDs, false
+			return abortTyping()
 		}
 
 		log.Printf("✍️ [Rajada 2] Concluindo mensagem (%.2fs)...", burst2.Seconds())
 		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, burst2) {
-			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
-			return typingJIDs, false
+			return abortTyping()
 		}
 	} else {
 		// Mensagens curtas: digitação contínua com renovação automática das bolinhas
 		if !s.holdTypingBurst(ctx, isCancelled, typingJIDs, totalDuration) {
-			s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
-			return typingJIDs, false
+			return abortTyping()
 		}
 	}
 
 	if isCancelled() {
-		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
-		return typingJIDs, false
+		return abortTyping()
 	}
 
 	// Mantém "digitando..." visível até o instante do disparo (pausa mínima de 200ms a 400ms, como pessoa apertando Enviar)
@@ -796,10 +802,14 @@ func (s *ServiceManager) simulateHumanTyping(ctx context.Context, item *QueueIte
 	select {
 	case <-time.After(time.Duration(naturalPauseMs) * time.Millisecond):
 	case <-ctx.Done():
-		return typingJIDs, false
+		return abortTyping()
 	}
 
-	return typingJIDs, !isCancelled()
+	if isCancelled() {
+		return abortTyping()
+	}
+
+	return typingJIDs, true
 }
 
 func (s *ServiceManager) downloadAndUploadMedia(ctx context.Context, mediaURL string, caption string) (*waE2E.Message, error) {
@@ -1006,6 +1016,7 @@ func (s *ServiceManager) processQueueItem(ctx context.Context, item *QueueItem) 
 	if item.Status == "failed" {
 		s.queueMu.Unlock()
 		s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+		s.setPresenceState(ctx, types.PresenceUnavailable)
 		log.Printf("🛑 [Envio Cancelado] Item %s cancelado antes do disparo. Abortando envio.", item.ID)
 		return
 	}
@@ -1014,8 +1025,10 @@ func (s *ServiceManager) processQueueItem(ctx context.Context, item *QueueItem) 
 	// Disparo Real no WhatsApp (com "digitando..." ativo até o instante da entrega)
 	log.Printf("📤 [Disparo] Enviando mensagem %s para %s...", item.ID, targetJID)
 	sendResp, err := s.client.SendMessage(ctx, targetJID, waMsg)
-	// Encerra o indicador "digitando..." imediatamente após o envio
+	// Encerra o indicador "digitando..." e volta imediatamente para OFFLINE (PresenceUnavailable)
+	// para o número nunca ficar preso como "online" 24h!
 	s.sendChatTypingState(ctx, typingJIDs, types.ChatPresencePaused)
+	s.setPresenceState(ctx, types.PresenceUnavailable)
 	if err != nil {
 		log.Printf("❌ [Erro WhatsApp] Falha ao enviar %s: %v", item.ID, err)
 		s.queueMu.Lock()
@@ -1871,7 +1884,8 @@ func (s *ServiceManager) handleEvent(rawEvt any) {
 			time.Sleep(1 * time.Second)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			s.ensureOnlinePresence(ctx)
+			// Registra PushName mantendo o aparelho OFFLINE enquanto estiver ocioso (nunca fica "online" 24h)
+			s.setPresenceState(ctx, types.PresenceUnavailable)
 		}()
 	case *events.Disconnected:
 		log.Println("⚠️ [WhatsApp] Conexão socket interrompida. Tentando reconexão automática...")
