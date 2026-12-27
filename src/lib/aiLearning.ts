@@ -536,68 +536,47 @@ export async function deleteLearnedInsight(id: string): Promise<boolean> {
 }
 
 /**
- * Constrói o bloco de Memória Evolutiva e Few-Shot Learning para injetar no prompt da IA (Gemini/OpenAI)
+ * Constrói o bloco de Memória Evolutiva seguro para injetar no prompt da IA (Gemini/OpenAI/Groq).
+ * Injeta apenas diretrizes explícitas do operador e exemplos de tom sanitizados (sem preços/números/padrões antigos de qualificação prematura)
+ * para evitar alucinação e vazamento de contexto entre leads.
  */
 export async function buildEvolutionaryPromptContext(
   profile: AutomationProfileId,
-  lead: AutomationLead
+  _lead?: AutomationLead
 ): Promise<string> {
+  void _lead;
   const state = await getAILearningState();
   const profileInsights = state.learnedInsights.filter(i => i.profile === profile);
-  const normLeadSeg = normalizeKey(lead.segment || '');
 
-  // 1. Diretrizes ensinadas manualmente pelo operador
+  // 1. Diretrizes ensinadas manualmente pelo operador (alta confiança)
   const customRules = profileInsights
     .filter(i => i.type === 'custom_rule')
     .slice(0, 6);
 
-  // 2. Exemplos de conversas vencedoras (priorizando o mesmo segmento do lead atual)
-  const winningDialogs = profileInsights
-    .filter(i => i.type === 'winning_dialog')
-    .sort((a, b) => {
-      const aMatch = normalizeKey(a.segment) === normLeadSeg ? 1 : 0;
-      const bMatch = normalizeKey(b.segment) === normLeadSeg ? 1 : 0;
-      return bMatch - aMatch;
-    })
-    .slice(0, 4);
-
-  // 3. Estilo real do operador humano (Gustavo / Sérgio)
+  // 2. Exemplos curtos de tom do operador humano (sanitizados: sem R$, valores numéricos ou links de outros leads)
   const humanExamples = state.humanStyleExamples
-    .filter(e => e.profile === profile)
-    .slice(0, 4);
-
-  // 4. Dúvidas frequentes mapeadas neste segmento
-  const segmentQuestions = profileInsights
-    .filter(i => i.type === 'segment_insight' && (normalizeKey(i.segment) === normLeadSeg || !normLeadSeg))
-    .slice(0, 3);
+    .filter(e => {
+      if (e.profile !== profile) return false;
+      const reply = (e.humanReply || '').trim();
+      if (reply.length < 12 || reply.length > 180) return false;
+      if (/r\$|\d{3,}|http/i.test(reply)) return false;
+      return true;
+    })
+    .slice(0, 2);
 
   const sections: string[] = [];
 
   if (customRules.length > 0) {
     sections.push(
-      `DIRETRIZES APRENDIDAS COM O OPERADOR (SIGA SEMPRE):\n` +
-      customRules.map(r => `- [${r.segment}]: ${r.lesson}${r.effectiveResponse ? ` -> Exemplo de resposta: "${r.effectiveResponse}"` : ''}`).join('\n')
+      `DIRETRIZES ENSINADAS PELO OPERADOR (SIGA SEMPRE):\n` +
+      customRules.map(r => `- [${r.segment}]: ${r.lesson}${r.effectiveResponse ? ` -> Exemplo: "${r.effectiveResponse}"` : ''}`).join('\n')
     );
   }
 
   if (humanExamples.length > 0) {
     sections.push(
-      `ESTILO REAL DO HUMANO (${profile === 'sergio' ? 'SÉRGIO' : 'GUSTAVO'}) EM CONVERSAS ANTERIORES (IMITE O TOM NATURAL E DIRETO):\n` +
-      humanExamples.map(ex => `- Quando o cliente disse "${ex.leadQuestion}", o humano respondeu: "${ex.humanReply}"`).join('\n')
-    );
-  }
-
-  if (winningDialogs.length > 0) {
-    sections.push(
-      `PADRÕES QUE MAIS CONVERTERAM CLIENTES REAIS (${state.totalInteractionsAnalyzed} interações analisadas):\n` +
-      winningDialogs.map(w => `- Nicho ${w.segment}: Cliente converteu dizendo "${w.clientMessage}"${w.effectiveResponse ? ` após nossa mensagem "${w.effectiveResponse}"` : ''}.`).join('\n')
-    );
-  }
-
-  if (segmentQuestions.length > 0) {
-    sections.push(
-      `DÚVIDAS COMUNS DESTE SEGMENTO (${lead.segment}):\n` +
-      segmentQuestions.map(q => `- Cliente perguntou: "${q.clientMessage}" -> Responda de forma objetiva e convide para falar com ${profile === 'sergio' ? 'nosso consultor comercial' : 'o Gustavo'}.`).join('\n')
+      `REFERÊNCIA DE TOM DO OPERADOR (${profile === 'sergio' ? 'SÉRGIO' : 'GUSTAVO'}) — USE APENAS COMO ESTILO, NUNCA COPIE DADOS OU FATOS DE OUTRAS CONVERSAS:\n` +
+      humanExamples.map(ex => `- Exemplo de estilo: "${ex.humanReply}"`).join('\n')
     );
   }
 
@@ -605,7 +584,7 @@ export async function buildEvolutionaryPromptContext(
     return '';
   }
 
-  return `\n🧠 MEMÓRIA EVOLUTIVA DA IA (APRENDIZADO CONTÍNUO COM CLIENTES ATENDIDOS):\n${sections.join('\n\n')}\n`;
+  return `\n🧠 DIRETRIZES DE MEMÓRIA DO PERFIL:\n${sections.join('\n\n')}\n`;
 }
 
 /**

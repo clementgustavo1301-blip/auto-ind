@@ -26,7 +26,7 @@ import {
   recordClientInteractionLearning
 } from './aiLearning';
 import { guessSaltDetails } from './industryScoring';
-import { ECOPREV_URL, resolveAutomationProfileId } from './automationProfiles';
+import { AUTOMATION_PROFILES, ECOPREV_URL, resolveAutomationProfileId } from './automationProfiles';
 
 export type LeadIntentTag =
   | 'greeting'
@@ -117,17 +117,25 @@ export function checkAlreadyPromisedContact(history: AutomationMessage[]): boole
   return history.some(m => {
     if (m.direction !== 'outbound') return false;
     const text = normalizeText(m.content);
-    const hasName = text.includes('gustavo') || text.includes('consultor') || text.includes('especialista');
+    const hasName =
+      text.includes('gustavo') ||
+      text.includes('sergio') ||
+      text.includes('consultor') ||
+      text.includes('especialista');
     const hasContactAction =
       text.includes('entrara em contato') ||
       text.includes('vai entrar em contato') ||
       text.includes('fala com voce') ||
       text.includes('falara com voce') ||
+      text.includes('fala direto com voce') ||
       text.includes('vai te chamar') ||
       text.includes('te chamara') ||
+      text.includes('ele te chama') ||
       text.includes('repassei') ||
+      text.includes('vou passar') ||
       text.includes('passei aqui para') ||
-      text.includes('ja avisei');
+      text.includes('ja avisei') ||
+      text.includes('ja vou avisar');
     return hasName && hasContactAction;
   });
 }
@@ -212,6 +220,13 @@ export function analyzeConversationTurns(history: AutomationMessage[]): Conversa
     normLastOut.includes('gustavo te apresentar') ||
     normLastOut.includes('gustavo te mostrar') ||
     normLastOut.includes('gustavo te chamar') ||
+    normLastOut.includes('posso pedir para o sergio') ||
+    normLastOut.includes('posso pedir pro sergio') ||
+    normLastOut.includes('pedir pro sergio') ||
+    normLastOut.includes('sergio montar') ||
+    normLastOut.includes('sergio te mandar') ||
+    normLastOut.includes('sergio te chamar') ||
+    normLastOut.includes('montar uma cotacao') ||
     normLastOut.includes('te chamar rapidinho') ||
     normLastOut.includes('te mostrar na pratica') ||
     normLastOut.includes('te mostrar como funciona') ||
@@ -429,59 +444,66 @@ export function isExploratoryQuestion(text: string): boolean {
 }
 
 /**
- * Detecta SINAL COMERCIAL FORTE e inequívoco (pedido real de preço/plano/proposta/cotação/demo/reunião/handoff).
- * NUNCA dispara para "sim" solto, "pode falar", "como funciona?" ou texto com negação!
+ * Detecta pedido EXPLÍCITO para falar diretamente com o humano/operador ou receber ligação/reunião agora.
+ * Apenas nesses casos liberamos handoff imediato mesmo se o checklist ainda não estiver 100% preenchido.
  */
-export function hasStrongCommercialSignal(text: string, profile: AutomationProfileId): boolean {
+export function hasExplicitDirectHumanRequest(text: string, profile: AutomationProfileId): boolean {
   if (!text) return false;
   if (hasExplicitRefusalOrNegation(text, profile)) return false;
 
   const norm = normalizeText(text);
-
-  // Sinais comerciais inequívocos (válidos em qualquer turno)
-  const strongCommercialPatterns = [
-    // Pedidos de preço, planos, proposta, orçamento, cotação, tabela
-    'quanto custa', 'qual o valor', 'quais os valores', 'qual o preco', 'quais os precos',
-    'quais os planos', 'qual o plano', 'valores dos planos', 'tabela de preco', 'tabela de precos',
-    'me manda a tabela', 'manda a tabela', 'envia a tabela', 'pode mandar a tabela',
-    'quero orcamento', 'solicito orcamento', 'fazer um orcamento', 'mandar orcamento', 'enviar orcamento', 'passar orcamento',
-    'quero proposta', 'mandar proposta', 'enviar proposta', 'receber proposta', 'uma proposta',
-    'quero cotacao', 'gostaria de uma cotacao', 'fazer uma cotacao', 'mandar cotacao', 'enviar cotacao', 'receber cotacao', 'passar cotacao',
-    // Pedidos explícitos de demonstração, reunião, ligação, teste ou credenciamento
-    'quero demonstracao', 'ver demonstracao', 'solicitar demonstracao', 'agendar demonstracao',
-    'quero uma demonstracao', 'fazer demonstracao', 'mostrar na pratica', 'ver na pratica', 'conhecer na pratica',
-    'quero testar', 'fazer um teste', 'liberar acesso', 'credenciamento', 'me credenciar', 'fazer o credenciamento',
+  const directHumanPatterns = [
+    'pode me ligar', 'me liga', 'pode ligar', 'vamos conversar por telefone', 'falar por telefone',
     'agendar reuniao', 'marcar reuniao', 'fazer uma reuniao', 'marcar uma call', 'fazer uma call',
-    'pode me ligar', 'pode ligar', 'vamos conversar por telefone',
-    // Pedido explícito para falar com o Gustavo / Sérgio / consultor
     'pode chamar o gustavo', 'pode chamar gustavo', 'chama o gustavo', 'chama gustavo',
     'fala com o gustavo', 'falar com o gustavo', 'passa pro gustavo', 'passa para o gustavo',
     'pode pedir pro gustavo', 'pode pedir para o gustavo', 'gustavo pode me chamar',
-    'pode chamar o consultor', 'falar com o consultor', 'falar com o sergio',
-    // Intenção de contratação / fechamento explícito
-    'quero contratar', 'tenho interesse em contratar', 'vamos fechar', 'quero fechar',
-    'quero firmar parceria', 'vamos firmar parceria', 'tenho interesse na parceria',
-    'temos interesse na parceria', 'quero ser parceiro', 'queremos ser parceiros',
-    'gostaria de firmar parceria', 'quero conhecer o ecoprev'
+    'falar direto com o gustavo', 'falar direto com ele',
+    'pode chamar o sergio', 'chama o sergio', 'falar com o sergio', 'passa pro sergio', 'passa para o sergio',
+    'falar direto com o sergio', 'sergio pode me chamar',
+    'pode chamar o consultor', 'falar com o consultor', 'falar com um humano', 'falar com atendente',
+    'quero contratar', 'vamos fechar', 'quero fechar', 'quero me credenciar', 'fazer o credenciamento'
   ];
 
-  if (strongCommercialPatterns.some(p => norm.includes(p))) {
+  return directHumanPatterns.some(p => norm.includes(p));
+}
+
+/**
+ * Detecta SINAL COMERCIAL FORTE (pedido de preço, plano, tabela, cotação, orçamento, demo, parceria ou handoff).
+ * IMPORTANTE: sinal comercial indica INTENÇÃO, mas NÃO pula a qualificação real de dados obrigatórios!
+ * (Ex.: no perfil Sérgio, pedir "qual o preço?" ainda exige descobrir tipo de sal + volume + embalagem antes de passar ao operador.)
+ */
+export function hasStrongCommercialSignal(text: string, profile: AutomationProfileId): boolean {
+  if (!text) return false;
+  if (hasExplicitRefusalOrNegation(text, profile)) return false;
+  if (hasExplicitDirectHumanRequest(text, profile)) return true;
+
+  const norm = normalizeText(text);
+
+  const commercialIntentPatterns = [
+    'quanto custa', 'qual o valor', 'quais os valores', 'qual o preco', 'quais os precos', 'quanto ta', 'quanto esta',
+    'me manda o preco', 'manda o preco', 'me manda os precos', 'manda os precos', 'passa o preco', 'passa os precos', 'ver o preco', 'saber o preco', 'saber os precos',
+    'me manda o valor', 'manda o valor', 'me manda os valores', 'manda os valores', 'passa o valor', 'passa os valores', 'saber o valor', 'saber os valores',
+    'quais os planos', 'qual o plano', 'valores dos planos', 'tabela de preco', 'tabela de precos',
+    'me manda a tabela', 'manda a tabela', 'envia a tabela', 'pode mandar a tabela', 'mandar a tabela', 'passa a tabela',
+    'quero orcamento', 'solicito orcamento', 'fazer um orcamento', 'mandar orcamento', 'enviar orcamento', 'passar orcamento', 'orcamento',
+    'quero proposta', 'mandar proposta', 'enviar proposta', 'receber proposta', 'uma proposta',
+    'quero cotacao', 'gostaria de uma cotacao', 'fazer uma cotacao', 'mandar cotacao', 'enviar cotacao', 'receber cotacao', 'passar cotacao', 'fazer cotacao', 'cotacao',
+    'quero demonstracao', 'ver demonstracao', 'solicitar demonstracao', 'agendar demonstracao',
+    'quero uma demonstracao', 'fazer demonstracao', 'mostrar na pratica', 'ver na pratica', 'conhecer na pratica',
+    'quero testar', 'fazer um teste', 'liberar acesso', 'credenciamento',
+    'tenho interesse em contratar', 'quero firmar parceria', 'vamos firmar parceria',
+    'tenho interesse na parceria', 'temos interesse na parceria', 'quero ser parceiro', 'queremos ser parceiros',
+    'gostaria de firmar parceria', 'quero conhecer o ecoprev', 'queremos conhecer o ecoprev'
+  ];
+
+  if (commercialIntentPatterns.some(p => norm.includes(p))) {
     return true;
   }
 
-  // "Tenho interesse" / "temos interesse" qualifica quando acompanhado de contexto real (não apenas "sim" solto)
   if (
     (norm.includes('tenho interesse') || norm.includes('temos interesse') || norm.includes('estou interessado') || norm.includes('estou interessada')) &&
     !isExploratoryQuestion(text)
-  ) {
-    return true;
-  }
-
-  // Perfil Sérgio: se o lead já informou volume concreto de sal (toneladas / kg / sacos / big bag) + uso
-  if (
-    profile === 'sergio' &&
-    /\b\d+\s*(t|ton|tonelada|toneladas|kg|quilos|saco|sacos|big\s*bag)\b/i.test(norm) &&
-    (norm.includes('sal') || norm.includes('usamos') || norm.includes('compramos') || norm.includes('consumimos') || norm.includes('mes') || norm.includes('mensal'))
   ) {
     return true;
   }
@@ -545,6 +567,386 @@ function buildEffectiveInboundText(incomingText: string, history: AutomationMess
     }
   }
   return uniqueBurst.slice(-4).join(' | ');
+}
+
+/**
+ * Consolida TODO o texto enviado pelo lead ao longo da conversa inteira (sem duplicatas)
+ */
+function getAllLeadInboundText(history: AutomationMessage[], incomingText: string): string {
+  const parts: string[] = [];
+  for (const m of history) {
+    if (m.direction === 'inbound' && m.content?.trim()) {
+      const clean = m.content.trim();
+      if (!parts.some(p => normalizeText(p) === normalizeText(clean))) {
+        parts.push(clean);
+      }
+    }
+  }
+  if (incomingText?.trim() && !parts.some(p => normalizeText(p) === normalizeText(incomingText))) {
+    parts.push(incomingText.trim());
+  }
+  return parts.join(' | ');
+}
+
+export interface QualificationChecklist {
+  profile: AutomationProfileId;
+  collected: string[];
+  missing: string[];
+  missingKeys: string[];
+  hasCommercialIntent: boolean;
+  hasDirectHumanRequest: boolean;
+  isQualificationComplete: boolean;
+  canQualifyNow: boolean;
+  nextQuestionReply: string;
+  briefingSummary: string;
+}
+
+/**
+ * Extrai o checklist real de qualificação a partir de TODA a conversa com o lead.
+ * Garante que a IA qualifique de verdade (sem passar cedo demais pro operador, especialmente no perfil Sérgio!).
+ */
+export function extractQualificationChecklist(
+  history: AutomationMessage[],
+  incomingText: string,
+  lead: AutomationLead,
+  profile: AutomationProfileId
+): QualificationChecklist {
+  const combinedTurn = buildEffectiveInboundText(incomingText, history);
+  const allLeadRaw = getAllLeadInboundText(history, incomingText);
+  const normAll = normalizeText(allLeadRaw);
+  const turns = analyzeConversationTurns(history);
+
+  const hasDirectHumanRequest = hasExplicitDirectHumanRequest(combinedTurn, profile);
+  const hasCommercialIntent =
+    hasStrongCommercialSignal(allLeadRaw, profile) ||
+    hasStrongCommercialSignal(combinedTurn, profile) ||
+    (turns.lastOutboundOfferedHandoff && isPositiveHandoffConfirmation(combinedTurn));
+
+  const askedPriceOrQuoteNow =
+    /\b(quanto custa|qual o valor|quais os valores|qual o preco|quanto ta|quanto esta|tabela|cotacao|orcamento|proposta|planos?)\b/i.test(
+      normalizeText(combinedTurn)
+    );
+
+  const company = lead.company_name || (profile === 'sergio' ? 'sua empresa' : profile === 'gustavo_ecoprev' ? 'seu escritório' : 'sua empresa');
+  const collected: string[] = [];
+  const missing: string[] = [];
+  const missingKeys: string[] = [];
+
+  if (profile === 'sergio') {
+    // 1. Tipo de sal
+    const saltTypesFound: string[] = [];
+    if (/\bgrosso\b/.test(normAll)) saltTypesFound.push('sal grosso');
+    if (/\bmoido\b/.test(normAll)) saltTypesFound.push('sal moído');
+    if (/\brefinado\b/.test(normAll)) saltTypesFound.push('sal refinado');
+    if (/\bmicronizado\b/.test(normAll)) saltTypesFound.push('sal micronizado');
+    if (/\bextra\s*fino\b|\bfino\b/.test(normAll) && !saltTypesFound.includes('sal refinado')) saltTypesFound.push('sal fino');
+    if (/\bmineral\b/.test(normAll)) saltTypesFound.push('sal mineral');
+    if (/\bmarinho\b/.test(normAll)) saltTypesFound.push('sal marinho');
+    if (/\bpiscina\b|\btratamento\b|\babrandador\b|\bcaldeira\b|\bsalga\b|\bcharque\b|\bcurtume\b|\blaticinio\b|\bqueijo\b|\bracao\b/.test(normAll) && saltTypesFound.length === 0) {
+      const appMatch = normAll.match(/\b(piscina|tratamento|abrandador|caldeira|salga|charque|curtume|laticinio|queijo|racao)\b/);
+      if (appMatch) saltTypesFound.push(`uso em ${appMatch[1]}`);
+    }
+
+    // 2. Volume aproximado (remove medidas de unidade da embalagem como "saco de 25kg" / "Big Bag de 1.000kg" antes de extrair volume!)
+    const textWithoutUnitSize = allLeadRaw
+      .replace(/\b(sacos?|sacas?|sacaria|fardos?)\s*(?:de\s*)?(?:25|50)\s*(?:kg|quilos?|kilos?)\b/gi, '$1')
+      .replace(/\b(big\s*bags?|bags?)\s*(?:de\s*)?(?:1\.?000|1000)\s*(?:kg|quilos?|kilos?)\b/gi, '$1')
+      .replace(/\b(embalagem|embalagens)\s*(?:de\s*)?(?:25|50|1\.?000|1000)\s*(?:kg|quilos?|kilos?)\b/gi, '$1');
+
+    const volMatch = textWithoutUnitSize.match(
+      /\b(\d+(?:[.,]\d+)?\s*(?:a\s*\d+(?:[.,]\d+)?\s*)?(?:toneladas?|ton\.?\b|t\b|quilos?|kilos?|kg\b|sacos?|sacas?|fardos?|big\s*bags?|bags?|carretas?|caminhoes?|caminhao|paletes?|pallets?))/i
+    );
+    const hasQualitativeVolume = /\b(pouco volume|baixo volume|alto volume|bastante|varias toneladas|algumas toneladas|meia tonelada|uma tonelada|um big bag|dois big bags)\b/i.test(normAll);
+    const volumeText = volMatch ? volMatch[1].trim() : (hasQualitativeVolume ? 'volume informado qualitativamente' : '');
+
+    // 3. Embalagem (saco 25kg / 50kg / Big Bag / granel)
+    let packagingText = '';
+    if (/\bbig\s*bag|\b1000\s*kg|\b1\.?000\s*kg|\bbag\b/.test(normAll)) {
+      packagingText = 'Big Bag 1.000kg';
+    } else if (/\b25\s*(?:kg|quilos?|kilos?)|\bsaco|\bsacaria|\bsaca|\bfardo/.test(normAll)) {
+      packagingText = /\b50\s*(?:kg|quilos?|kilos?)\b/.test(normAll) ? 'saco 50kg' : 'saco 25kg';
+    } else if (/\b50\s*(?:kg|quilos?|kilos?)/.test(normAll)) {
+      packagingText = 'saco 50kg';
+    } else if (/\bgranel\b/.test(normAll)) {
+      packagingText = 'a granel';
+    }
+
+    if (saltTypesFound.length > 0) {
+      collected.push(`Tipo: ${saltTypesFound.join(', ')}`);
+    } else {
+      missing.push('Tipo de sal (grosso, moído, refinado ou micronizado)');
+      missingKeys.push('salt_type');
+    }
+
+    if (volumeText) {
+      collected.push(`Volume: ${volumeText}`);
+    } else {
+      missing.push('Volume aproximado por mês ou pedido');
+      missingKeys.push('volume');
+    }
+
+    if (packagingText) {
+      collected.push(`Embalagem: ${packagingText}`);
+    } else {
+      missing.push('Embalagem (saco de 25kg ou Big Bag)');
+      missingKeys.push('packaging');
+    }
+
+    if (lead.city) {
+      collected.push(`Cidade: ${lead.city}`);
+    }
+
+    const hasCoreData = saltTypesFound.length > 0 && Boolean(volumeText);
+    const isQualificationComplete = hasCoreData && (Boolean(packagingText) || turns.aiResponseTurns >= 3);
+    const canQualifyNow =
+      hasDirectHumanRequest ||
+      (isQualificationComplete && hasCommercialIntent) ||
+      (turns.aiResponseTurns >= 4 && (saltTypesFound.length > 0 || Boolean(volumeText)) && hasCommercialIntent);
+
+    // Monta a próxima pergunta ideal (focada SOMENTE no que ainda falta!)
+    let nextQuestionReply = '';
+    const priceAck = askedPriceOrQuoteNow
+      ? 'O valor varia certinho conforme o tipo, o volume e a embalagem.'
+      : '';
+
+    if (missingKeys.includes('salt_type') && missingKeys.includes('volume')) {
+      nextQuestionReply = priceAck
+        ? `Que legal! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (grosso, moído, refinado ou micronizado) e mais ou menos quanto por mês?`
+        : `Que legal! 😊 A gente fornece sal industrial direto da distribuidora.\n\nQual tipo de sal vocês mais usam aí na ${company} (grosso, moído, refinado ou micronizado) e mais ou menos quanto por mês?`;
+    } else if (missingKeys.includes('volume')) {
+      nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam comprar por mês (ou por pedido)${!packagingText ? ' e preferem em saco de 25kg ou Big Bag' : ''}?`.replace(/\s+\n/g, '\n');
+    } else if (missingKeys.includes('salt_type')) {
+      nextQuestionReply = `Legal, em torno de ${volumeText}! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí (grosso, moído, refinado ou micronizado)${!packagingText ? ' e costumam comprar em saco de 25kg ou Big Bag' : ''}?`.replace(/\s+\n/g, '\n');
+    } else if (missingKeys.includes('packaging')) {
+      nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?`;
+    } else {
+      nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio montar uma cotação certinha pra ${company} e te mandar por aqui?`;
+    }
+
+    return {
+      profile,
+      collected,
+      missing,
+      missingKeys,
+      hasCommercialIntent,
+      hasDirectHumanRequest,
+      isQualificationComplete,
+      canQualifyNow,
+      nextQuestionReply,
+      briefingSummary: collected.join(' | ') || 'Comprador industrial interessado'
+    };
+  }
+
+  if (profile === 'gustavo_ecoprev') {
+    const caseTypes: string[] = [];
+    if (/\btrabalhist/.test(normAll)) caseTypes.push('trabalhista');
+    if (/\bprevidenci|\binss\b|\baposentadoria|\bauxilio/.test(normAll)) caseTypes.push('previdenciário/INSS');
+    if (/\bacidente|\bdoenca ocupacional|\binsalubridade|\bpericulosidade|\bincapacidade/.test(normAll)) caseTypes.push('acidente/doença ocupacional');
+    if (/\blaudo|\bparecer|\bpericia|\bperito|\bassistente tecnico/.test(normAll)) caseTypes.push('demanda de laudo/perícia');
+    if (/\bpatronal|\bempresarial|\bempresas\b/.test(normAll)) caseTypes.push('trabalhista empresarial');
+
+    const hasDemandDetail =
+      caseTypes.length > 0 ||
+      /\b(\d+\s*(casos?|processos?|acoes?|laudos?|clientes?|mes|semana)|bastante|frequencia|recorrente|toda semana|todo mes|muitos casos|varios casos|pegamos sim|atendemos sim|precisamos de laudo|precisamos de perito)\b/i.test(normAll);
+
+    if (caseTypes.length > 0) {
+      collected.push(`Atuação: ${caseTypes.join(', ')}`);
+    } else if (hasDemandDetail) {
+      collected.push('Confirmou demanda de casos');
+    } else {
+      missing.push('Tipos de casos e demanda de laudos/pareceres do escritório');
+      missingKeys.push('demand_context');
+    }
+
+    if (lead.city) {
+      collected.push(`Cidade: ${lead.city}`);
+    }
+
+    const isQualificationComplete = hasDemandDetail;
+    const canQualifyNow =
+      hasDirectHumanRequest ||
+      (isQualificationComplete && hasCommercialIntent && turns.aiResponseTurns >= 1) ||
+      (isQualificationComplete && hasCommercialIntent && allLeadRaw.length >= 45) ||
+      (turns.aiResponseTurns >= 3 && hasCommercialIntent);
+
+    let nextQuestionReply = '';
+    if (!hasDemandDetail) {
+      nextQuestionReply = askedPriceOrQuoteNow
+        ? `Que legal! 😊 O Gustavo passa os valores certinhos conforme a rotina do escritório.\n\nHoje vocês pegam mais casos trabalhistas (acidente/doença ocupacional) ou previdenciários, e costumam precisar de laudo médico com frequência?`
+        : `Na prática, a gente conecta o escritório com médicos especialistas em medicina ocupacional da nossa clínica (Ecoclinic) pra fazer laudos periciais e previdenciários tudo online.\n\nHoje vocês pegam mais casos trabalhistas ou previdenciários aí na ${company} que precisam desse apoio?`;
+    } else {
+      nextQuestionReply = `Show de bola! 😊\n\nPosso pedir pro Gustavo te chamar rapidinho pra te mostrar como funciona a parceria e o EcoPrev (${ECOPREV_URL}) na prática?`;
+    }
+
+    return {
+      profile,
+      collected,
+      missing,
+      missingKeys,
+      hasCommercialIntent,
+      hasDirectHumanRequest,
+      isQualificationComplete,
+      canQualifyNow,
+      nextQuestionReply,
+      briefingSummary: collected.join(' | ') || 'Escritório interessado na parceria EcoPrev'
+    };
+  }
+
+  // Perfil Gustavo (Tech & Design Studio)
+  const needsFound: string[] = [];
+  if (/\bsite\b|\blanding|\bpagina\b/.test(normAll)) needsFound.push('site/página');
+  if (/\bgoogle\b|\bseo\b|\bchatgpt\b|\bia\b|\bbusca|\baparecer/.test(normAll)) needsFound.push('Google/IA');
+  if (/\bsistema\b|\bplanilha|\bautomacao|\bsoftware|\bpainel|\bapp\b/.test(normAll)) needsFound.push('sistema sob medida');
+  if (/\bmarca\b|\blogo|\bidentidade visual|\bbranding/.test(normAll)) needsFound.push('marca/identidade');
+  if (/\bcliente|\bpaciente|\bwhatsapp|\bvendas|\bcaptacao|\bindicacao|\binstagram|\btrafego/.test(normAll)) needsFound.push('captação de clientes');
+
+  const hasNeedDetail =
+    needsFound.length > 0 ||
+    /\b(nao temos site|site antigo|site desatualizado|refazer|reformular|melhorar|aumentar|crescer|divulgar|mais contatos)\b/i.test(normAll);
+
+  if (needsFound.length > 0) {
+    collected.push(`Foco: ${needsFound.join(', ')}`);
+  } else if (hasNeedDetail) {
+    collected.push('Necessidade digital informada');
+  } else {
+    missing.push('Qual a necessidade atual (site, Google/IA, captação ou sistema)');
+    missingKeys.push('need_context');
+  }
+
+  if (lead.city) {
+    collected.push(`Cidade: ${lead.city}`);
+  }
+
+  const isQualificationComplete = hasNeedDetail;
+  const canQualifyNow =
+    hasDirectHumanRequest ||
+    (isQualificationComplete && hasCommercialIntent && turns.aiResponseTurns >= 1) ||
+    (isQualificationComplete && hasCommercialIntent && allLeadRaw.length >= 45) ||
+    (turns.aiResponseTurns >= 3 && hasCommercialIntent);
+
+  let nextQuestionReply = '';
+  if (!hasNeedDetail) {
+    nextQuestionReply = askedPriceOrQuoteNow
+      ? `Que legal! 😊 O valor varia conforme o que faz mais sentido pro projeto.\n\nHoje vocês já têm site na ${company} ou estão buscando criar um do zero, aparecer melhor no Google ou montar algum sistema?`
+      : `A gente ajuda empresas a terem um site mais moderno e aparecerem melhor no Google e nas buscas de IA, trazendo mais contatos no WhatsApp.\n\nHoje o foco maior aí na ${company} seria melhorar o site, atrair mais clientes pelo Google ou automatizar algum processo?`;
+  } else {
+    nextQuestionReply = `Legal! 😊\n\nPosso pedir pro Gustavo te mandar uma análise rapidinha por aqui mesmo mostrando o que dá pra melhorar na ${company}?`;
+  }
+
+  return {
+    profile,
+    collected,
+    missing,
+    missingKeys,
+    hasCommercialIntent,
+    hasDirectHumanRequest,
+    isQualificationComplete,
+    canQualifyNow,
+    nextQuestionReply,
+    briefingSummary: collected.join(' | ') || 'Empresa interessada em presença digital'
+  };
+}
+
+/**
+ * Gera uma mensagem curta e humana de transição quando o lead finalmente completa a qualificação
+ * (evita "sumir do nada" na cara do cliente quando passa pro operador!).
+ */
+function buildQualifiedHandoffMessage(
+  profile: AutomationProfileId,
+  checklist: QualificationChecklist
+): string {
+  if (profile === 'sergio') {
+    return checklist.hasDirectHumanRequest
+      ? 'Combinado! 😊\n\nJá vou avisar o Sérgio agora mesmo e em breve ele fala direto com você por aqui.'
+      : 'Perfeito, anotei tudo certinho aqui! 😊\n\nVou passar esses detalhes pro Sérgio montar sua cotação e já já ele te chama por aqui.';
+  }
+  if (profile === 'gustavo_ecoprev') {
+    return checklist.hasDirectHumanRequest
+      ? 'Combinado! 😊\n\nJá vou avisar o Gustavo agora mesmo e em breve ele fala direto com você por aqui.'
+      : 'Perfeito, anotei tudo aqui! 😊\n\nVou passar pro Gustavo e já já ele te chama por aqui pra te mostrar a parceria e o EcoPrev na prática.';
+  }
+  return checklist.hasDirectHumanRequest
+    ? 'Combinado! 😊\n\nJá vou avisar o Gustavo agora mesmo e em breve ele fala direto com você por aqui.'
+    : 'Perfeito, anotei tudo aqui! 😊\n\nVou passar pro Gustavo e já já ele te chama por aqui com essa análise.';
+}
+
+/**
+ * Filtro determinístico anti-alucinação para validar qualquer texto gerado pelo LLM antes de enviar ao WhatsApp.
+ * Retorna o texto limpo se for seguro, ou null se detectar alucinação (acionando fallback contextual seguro).
+ */
+export function sanitizeAIReply(
+  reply: string,
+  profile: AutomationProfileId,
+  incomingText: string,
+  allLeadText: string
+): string | null {
+  const trimmed = (reply || '').trim();
+  if (!trimmed) return null;
+
+  const normReply = normalizeText(trimmed);
+  const normAllLead = normalizeText(`${allLeadText} ${incomingText}`);
+
+  // 1. Proíbe invenção de preços, valores em R$ ou percentuais de desconto
+  if (/r\$\s*\d|\b\d+\s*reais\b|\b\d+%\s*(de\s*)?(desconto|off)\b/i.test(trimmed)) {
+    console.warn('[AI Anti-Hallucination] Bloqueada resposta com preço/desconto inventado:', trimmed.slice(0, 100));
+    return null;
+  }
+
+  // 2. Proíbe mencionar Mossoró sem o lead ter perguntado localização
+  const leadAskedLocation = /\b(de onde|qual cidade|onde fica|onde voces ficam|qual estado|sao daqui|e daqui)\b/i.test(normAllLead);
+  if (normReply.includes('mossoro') && !leadAskedLocation) {
+    console.warn('[AI Anti-Hallucination] Bloqueada menção não solicitada a Mossoró.');
+    return null;
+  }
+
+  // 3. Proíbe vazamento de assunto entre perfis (ex: falar de EcoPrev no Sérgio ou de sal no Gustavo)
+  if (profile === 'sergio' && /\b(ecoprev|ecoclinic|laudo pericial|previdenciario|advogado trabalhista|site de alta conversao)\b/i.test(normReply)) {
+    console.warn('[AI Anti-Hallucination] Bloqueado vazamento de outro perfil no Sérgio:', trimmed.slice(0, 100));
+    return null;
+  }
+  if (profile !== 'sergio' && /\b(sal industrial|sal grosso|sal moido|big bag|salina|leadcore sal)\b/i.test(normReply)) {
+    console.warn('[AI Anti-Hallucination] Bloqueado vazamento do perfil Sérgio em Gustavo:', trimmed.slice(0, 100));
+    return null;
+  }
+  if (profile === 'gustavo' && /\b(ecoprev|ecoclinic|medicina ocupacional|laudo pericial)\b/i.test(normReply)) {
+    console.warn('[AI Anti-Hallucination] Bloqueado vazamento do EcoPrev no Gustavo Studio:', trimmed.slice(0, 100));
+    return null;
+  }
+
+  // 4. Proíbe vazamento de JSON, prompt interno ou frases robóticas de IA
+  if (/\b(qualificationstatus|replymessage|interestlevel|shouldnotifyhuman|contexto interno|como uma ia|como modelo de linguagem|assistente de inteligencia artificial)\b/i.test(normReply)) {
+    console.warn('[AI Anti-Hallucination] Bloqueado vazamento meta/JSON:', trimmed.slice(0, 100));
+    return null;
+  }
+
+  // 5. Proíbe textão/memorando excessivo (> 420 chars)
+  if (trimmed.length > 420) {
+    console.warn('[AI Anti-Hallucination] Resposta longa demais bloqueada (> 420 chars).');
+    return null;
+  }
+
+  return trimmed;
+}
+
+/**
+ * Verifica se o ai_prompt configurado realmente pertence ao perfil ativo (evita alucinação cruzada após troca de perfil)
+ */
+function resolveSafeProfilePrompt(settingsPrompt: string | undefined, profile: AutomationProfileId): string {
+  const defaultPrompt = AUTOMATION_PROFILES[profile]?.ai_prompt || AUTOMATION_PROFILES.gustavo.ai_prompt;
+  const trimmed = (settingsPrompt || '').trim();
+  if (!trimmed) return defaultPrompt;
+
+  const norm = normalizeText(trimmed);
+  if (profile === 'sergio' && (norm.includes('ecoprev') || norm.includes('studio de sites') || norm.includes('desenvolvimento web'))) {
+    return defaultPrompt;
+  }
+  if (profile === 'gustavo_ecoprev' && (norm.includes('sal industrial') || norm.includes('studio de sites'))) {
+    return defaultPrompt;
+  }
+  if (profile === 'gustavo' && (norm.includes('sal industrial') || norm.includes('ecoprev'))) {
+    return defaultPrompt;
+  }
+  return trimmed;
 }
 
 /**
@@ -628,23 +1030,41 @@ function buildGustavoEcoPrevPitch(lead: AutomationLead): string {
 
 /**
  * Gera uma explicação curta e didática quando o lead pergunta "como funciona?" / "me explica melhor"
+ * sempre conectando com o que ainda falta descobrir no checklist real.
  */
-function buildHowItWorksReply(lead: AutomationLead, profile: AutomationProfileId): string {
+function buildHowItWorksReply(
+  lead: AutomationLead,
+  profile: AutomationProfileId,
+  checklist?: QualificationChecklist
+): string {
   const company = lead.company_name || 'sua empresa';
 
   if (profile === 'gustavo_ecoprev') {
-    return `É bem simples e 100% online pelo EcoPrev (${ECOPREV_URL}): você só sobe os exames e documentos do cliente por lá.\n\nA plataforma organiza tudo certinho e um médico especialista em medicina ocupacional da nossa clínica analisa e entrega o laudo pronto pro processo. Posso pedir pro Gustavo te mostrar na prática?`;
+    const closingQuestion = checklist?.isQualificationComplete
+      ? 'Posso pedir pro Gustavo te chamar rapidinho pra te mostrar na prática?'
+      : `Hoje vocês pegam mais casos trabalhistas ou previdenciários aí na ${company} que precisam desse apoio?`;
+    return `É bem simples e 100% online pelo EcoPrev (${ECOPREV_URL}): você só sobe os exames e documentos do cliente por lá.\n\nA plataforma organiza tudo e um médico especialista em medicina ocupacional da nossa clínica analisa e entrega o laudo pronto pro processo. ${closingQuestion}`;
   }
 
   if (profile === 'sergio') {
+    if (checklist && !checklist.missingKeys.includes('salt_type') && !checklist.missingKeys.includes('volume') && checklist.missingKeys.includes('packaging')) {
+      return `É bem direto: a gente entrega sal industrial direto da distribuidora (sacos de 25kg ou Big Bag de 1.000kg), com entrega combinada.\n\nVocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?`;
+    }
+    if (checklist?.isQualificationComplete) {
+      return `É bem direto: a gente entrega sal industrial direto da distribuidora, com entrega combinada aí pra ${lead.city || 'sua região'}.\n\nPosso pedir pro Sérgio montar sua cotação certinha e te mandar por aqui?`;
+    }
     return `É bem direto: a gente entrega sal industrial direto da distribuidora (sacos de 25kg ou Big Bag de 1.000kg), com entrega combinada.\n\nQual tipo de sal e volume médio por mês vocês usam na ${company} pra gente montar uma cotação?`;
   }
 
-  return `É bem simples: a gente analisa como a ${company} aparece hoje no Google e nas buscas de IA e monta um plano prático (site ou posicionamento) pra trazer mais gente chamando no WhatsApp.\n\nQuer que eu peça pro Gustavo te mandar uma análise rapidinha sem compromisso?`;
+  const closingQuestion = checklist?.isQualificationComplete
+    ? 'Quer que eu peça pro Gustavo te mandar uma análise rapidinha sem compromisso?'
+    : `Hoje o foco maior aí na ${company} seria melhorar o site, aparecer melhor no Google ou montar algum sistema?`;
+
+  return `É bem simples: a gente analisa como a ${company} aparece hoje no Google e nas buscas de IA e monta um plano prático pra trazer mais gente chamando no WhatsApp.\n\n${closingQuestion}`;
 }
 
 /**
- * Motor de Análise Heurística Inteligente e Multi-Estágio (Contextual + Aprendizado Contínuo)
+ * Motor de Análise Heurística Inteligente e Multi-Estágio (Checklist Real + Anti-Alucinação)
  */
 async function analyzeHeuristic(
   lead: AutomationLead,
@@ -655,6 +1075,7 @@ async function analyzeHeuristic(
   const combinedText = buildEffectiveInboundText(incomingText, history);
   const normIncoming = normalizeText(combinedText);
   const turns = analyzeConversationTurns(history);
+  const checklist = extractQualificationChecklist(history, incomingText, lead, profile);
 
   // 0. Resposta automática / URA de WhatsApp Business -> NÃO qualifica e NÃO discute com robô!
   if (isAutoReplyOrBotMenu(combinedText)) {
@@ -689,14 +1110,14 @@ async function analyzeHeuristic(
     return {
       replyMessage:
         profile === 'sergio'
-          ? 'Por nada! 😊\n\nJá já nosso consultor comercial fala com você. Ótimo dia!'
+          ? 'Por nada! 😊\n\nJá já o Sérgio fala com você por aqui. Ótimo dia!'
           : profile === 'gustavo_ecoprev'
             ? 'Por nada! 😊\n\nJá já o Gustavo fala com você pra mostrar a parceria e o EcoPrev. Ótimo dia!'
             : 'Por nada! 😊\n\nJá já o Gustavo fala com você. Ótimo dia!',
       interestLevel: 'high',
       qualificationStatus: 'qualified',
       intent: 'polite_closing',
-      notes: '[QUENTE · Confirmado] Lead agradeceu após confirmação de contato. Transferido para atendimento humano.',
+      notes: `[QUENTE · Confirmado] ${checklist.briefingSummary}. Lead agradeceu após confirmação de contato.`,
       shouldNotifyHuman: true
     };
   }
@@ -710,50 +1131,68 @@ async function analyzeHeuristic(
   ];
   if (locationPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
+      const followUp = checklist.missingKeys.includes('salt_type') || checklist.missingKeys.includes('volume')
+        ? `Qual tipo de sal e volume médio vocês usam por mês aí na ${lead.company_name}?`
+        : checklist.missingKeys.includes('packaging')
+          ? 'Vocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?'
+          : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
       return {
-        replyMessage: `A gente é de Mossoró - RN, mas entrega sal industrial pro Brasil todo! 😊\n\nQual tipo de sal e volume médio vocês usam por mês aí na ${lead.company_name}?`,
+        replyMessage: `A gente é de Mossoró - RN, mas entrega sal industrial pro Brasil todo! 😊\n\n${followUp}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN.',
+        notes: `[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN. ${checklist.briefingSummary}`,
         shouldNotifyHuman: false
       };
     }
     if (profile === 'gustavo_ecoprev') {
+      const followUp = checklist.isQualificationComplete
+        ? 'Posso pedir pro Gustavo te chamar rapidinho pra te mostrar a parceria e o EcoPrev na prática?'
+        : 'Vocês costumam pegar casos trabalhistas ou previdenciários aí que precisam de laudo médico?';
       return {
-        replyMessage: `A gente (Gustavo e a clínica Ecoclinic) fica em Mossoró - RN, mas atende escritórios do Brasil todo 100% online pelo EcoPrev! 😊\n\nVocês costumam pegar casos aí que precisam de laudo pericial ou previdenciário?`,
+        replyMessage: `A gente (Gustavo e a clínica Ecoclinic) fica em Mossoró - RN, mas atende escritórios do Brasil todo 100% online pelo EcoPrev! 😊\n\n${followUp}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN (atendimento nacional online).',
+        notes: `[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN (atendimento nacional online). ${checklist.briefingSummary}`,
         shouldNotifyHuman: false
       };
     }
+    const followUp = checklist.isQualificationComplete
+      ? `Posso pedir pro Gustavo te mandar uma análise rapidinha da ${lead.company_name}?`
+      : `Hoje vocês estão buscando melhorar o site, aparecer melhor no Google ou montar algum sistema na ${lead.company_name}?`;
     return {
-      replyMessage: `A gente é de Mossoró - RN, mas atende empresas do Brasil todo online! 😊\n\nPosso pedir pro Gustavo te mandar uma análise rapidinha da ${lead.company_name}?`,
+      replyMessage: `A gente é de Mossoró - RN, mas atende empresas do Brasil todo online! 😊\n\n${followUp}`,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'curiosity',
-      notes: '[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN.',
+      notes: `[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN. ${checklist.briefingSummary}`,
       shouldNotifyHuman: false
     };
   }
 
-  // 2. Qualificação REAL (Sinal comercial forte OU confirmação explícita APÓS a IA ter oferecido handoff/demo/cotação em turno anterior)
-  const strongSignal = hasStrongCommercialSignal(combinedText, profile);
-  const confirmedAfterOffer =
-    turns.lastOutboundOfferedHandoff && isPositiveHandoffConfirmation(combinedText);
-
-  if (strongSignal || confirmedAfterOffer) {
+  // 2. Qualificação REAL (SOMENTE quando o checklist obrigatório está completo + intenção comercial, OU pedido direto de falar com o operador!)
+  if (checklist.canQualifyNow && (!isExploratoryQuestion(combinedText) || checklist.hasDirectHumanRequest)) {
     return {
-      replyMessage: '', // Silêncio imediato para o humano assumir!
+      replyMessage: alreadyPromisedContact ? '' : buildQualifiedHandoffMessage(profile, checklist),
       interestLevel: 'high',
       qualificationStatus: 'qualified',
-      intent: strongSignal ? 'pricing_or_demo' : 'ready_for_handoff',
-      notes: strongSignal
-        ? `[QUENTE · Interesse comercial] Lead solicitou detalhes comerciais/demonstração: "${incomingText.slice(0, 90)}"`
-        : `[QUENTE · Confirmou handoff] Lead confirmou avançar após apresentação: "${incomingText.slice(0, 90)}"`,
+      intent: checklist.hasDirectHumanRequest ? 'ready_for_handoff' : 'pricing_or_demo',
+      notes: `[QUENTE · Qualificado] ${checklist.briefingSummary}`,
       shouldNotifyHuman: true
+    };
+  }
+
+  // 2.1 Lead demonstrou interesse comercial ou pediu preço/tabela/cotação, MAS ainda faltam dados obrigatórios!
+  // -> NÃO passa pro operador ainda! Continua qualificando com simpatia perguntando só o que falta.
+  if (checklist.hasCommercialIntent && !checklist.canQualifyNow && !isExploratoryQuestion(combinedText)) {
+    return {
+      replyMessage: checklist.nextQuestionReply,
+      interestLevel: 'medium',
+      qualificationStatus: 'chatting',
+      intent: 'curiosity',
+      notes: `[MORNO · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`,
+      shouldNotifyHuman: false
     };
   }
 
@@ -814,10 +1253,10 @@ async function analyzeHeuristic(
   }
 
   // 4. Dúvidas exploratórias ("como funciona?", "me explica melhor", "quais laudos?", "quero saber mais")
-  // -> NUNCA qualifica nem deixa no vácuo; responde de forma simples e didática!
+  // -> NUNCA qualifica nem deixa no vácuo; responde de forma simples e didática e pergunta só o que falta!
   if (isExploratoryQuestion(combinedText)) {
     return {
-      replyMessage: buildHowItWorksReply(lead, profile),
+      replyMessage: buildHowItWorksReply(lead, profile, checklist),
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'curiosity',
@@ -826,47 +1265,71 @@ async function analyzeHeuristic(
     };
   }
 
-  // 5. Dúvidas técnicas específicas por perfil
+  // 5. Dúvidas técnicas específicas por perfil (somente quando realmente perguntam sobre logística/detalhes!)
   if (profile === 'sergio') {
-    const logisticsPatterns = ['pedido minimo', 'quantidade minima', 'sacaria', 'big bag', 'frete', 'entrega', 'laudo', 'granulometria'];
-    if (logisticsPatterns.some(p => normIncoming.includes(p))) {
+    const logisticsQuestionPatterns = ['pedido minimo', 'quantidade minima', 'frete', 'entrega', 'laudo', 'granulometria', 'prazo'];
+    const askedAboutPackaging = (normIncoming.includes('sacaria') || normIncoming.includes('big bag')) && combinedText.includes('?');
+    if (logisticsQuestionPatterns.some(p => normIncoming.includes(p)) || askedAboutPackaging) {
+      const missingPrompt = checklist.missingKeys.includes('salt_type') && checklist.missingKeys.includes('volume')
+        ? `Qual tipo de sal e volume aproximado vocês costumam usar por mês na ${lead.company_name}?`
+        : checklist.missingKeys.includes('volume')
+          ? `Qual volume aproximado vocês costumam comprar por mês na ${lead.company_name}?`
+          : checklist.missingKeys.includes('salt_type')
+            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (grosso, moído, refinado ou micronizado)?`
+            : checklist.missingKeys.includes('packaging')
+              ? 'Vocês preferem em saco de 25kg ou Big Bag de 1.000kg?'
+              : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
+
       return {
-        replyMessage: `A gente trabalha com sacos de 25kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\nQual tipo de sal e volume aproximado vocês costumam usar por mês na ${lead.company_name}?`,
+        replyMessage: `A gente trabalha com sacos de 25kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: `[MORNO · Logística] Lead tirou dúvida sobre entrega/embalagem de sal.`,
+        notes: `[MORNO · Logística] Lead tirou dúvida sobre entrega/embalagem de sal. ${checklist.briefingSummary}`,
         shouldNotifyHuman: false
       };
     }
   }
 
   if (profile === 'gustavo_ecoprev') {
-    const ecoPrevTopicPatterns = [
-      'laudo', 'parecer', 'pericia', 'perito', 'crm', 'cid', 'nexo',
-      'concausalidade', 'prontuario', 'exame', 'timbrado', 'plataforma',
-      'ecoprev', 'link', 'site', 'parceria', 'previdenciario', 'trabalhista', 'ocupacional'
+    const ecoPrevDetailPatterns = [
+      'crm', 'cid', 'nexo', 'concausalidade', 'prontuario', 'exame',
+      'timbrado', 'plataforma', 'ecoprev', 'link', 'site'
     ];
-    if (ecoPrevTopicPatterns.some(p => normIncoming.includes(p))) {
+    if (
+      ecoPrevDetailPatterns.some(p => normIncoming.includes(p)) &&
+      (combinedText.includes('?') || !checklist.isQualificationComplete)
+    ) {
       return {
-        replyMessage: buildHowItWorksReply(lead, 'gustavo_ecoprev'),
+        replyMessage: buildHowItWorksReply(lead, 'gustavo_ecoprev', checklist),
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: `[MORNO · Dúvida EcoPrev] Lead comentou/perguntou sobre laudos ou parceria: "${incomingText.slice(0, 80)}"`,
+        notes: `[MORNO · Dúvida EcoPrev] Lead perguntou detalhes sobre o EcoPrev/laudos: "${incomingText.slice(0, 80)}"`,
         shouldNotifyHuman: false
       };
     }
   }
 
-  // 6. Resposta curta/ambígua ("sim", "sou eu", "pode falar", "atuamos sim", saudações) -> NUNCA qualifica! Conversa social e avança a descoberta!
+  // 6. Fluxo contínuo de descoberta e qualificação (NUNCA pula etapas nem passa cedo pro operador!)
   const isBare = isBareAffirmativeOrGreeting(combinedText);
   const interestAfterReply: InterestLevel =
     isBare && turns.aiResponseTurns === 0 ? 'low' : 'medium';
-  const stageTag = interestAfterReply === 'low' ? 'FRIO · Abertura' : 'MORNO · Em descoberta';
+  const stageTag = interestAfterReply === 'low' ? 'FRIO · Abertura' : 'MORNO · Qualificando';
   const greetingPrefix = buildSocialGreetingPrefix(incomingText);
+  const hasRealCollectedData = checklist.collected.length > (lead.city ? 1 : 0);
 
   if (profile === 'sergio') {
+    if (hasRealCollectedData) {
+      return {
+        replyMessage: checklist.nextQuestionReply,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        intent: 'fit_confirmed',
+        notes: `[MORNO · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ' | Aguardando confirmação de cotação'}`,
+        shouldNotifyHuman: false
+      };
+    }
     if (turns.aiResponseTurns === 0) {
       return {
         replyMessage: `${greetingPrefix}\n\n${buildSergioSegmentPitch(lead)}`,
@@ -878,16 +1341,26 @@ async function analyzeHeuristic(
       };
     }
     return {
-      replyMessage: `Show de bola! 😊\n\nPosso pedir pro nosso consultor te mandar a tabela atualizada direto da salina por aqui mesmo?`,
+      replyMessage: checklist.nextQuestionReply,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'fit_confirmed',
-      notes: `[MORNO · Descoberta] Continuação (turno ${turns.aiResponseTurns + 1}): "${incomingText.slice(0, 75)}"`,
+      notes: `[MORNO · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`,
       shouldNotifyHuman: false
     };
   }
 
   if (profile === 'gustavo_ecoprev') {
+    if (checklist.isQualificationComplete) {
+      return {
+        replyMessage: checklist.nextQuestionReply,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        intent: 'fit_confirmed',
+        notes: `[MORNO · Qualificando] ${checklist.briefingSummary} | Aguardando confirmação de handoff`,
+        shouldNotifyHuman: false
+      };
+    }
     if (turns.aiResponseTurns === 0) {
       return {
         replyMessage: `${greetingPrefix}\n\n${buildGustavoEcoPrevPitch(lead)}`,
@@ -899,11 +1372,22 @@ async function analyzeHeuristic(
       };
     }
     return {
-      replyMessage: `Show de bola! 😊\n\nPosso pedir pro Gustavo te chamar rapidinho pra te mostrar como funciona a parceria e o EcoPrev (${ECOPREV_URL}) na prática?`,
+      replyMessage: checklist.nextQuestionReply,
       interestLevel: 'medium',
       qualificationStatus: 'chatting',
       intent: 'fit_confirmed',
-      notes: `[MORNO · Descoberta] Continuação EcoPrev (turno ${turns.aiResponseTurns + 1}): "${incomingText.slice(0, 75)}"`,
+      notes: `[MORNO · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`,
+      shouldNotifyHuman: false
+    };
+  }
+
+  if (checklist.isQualificationComplete) {
+    return {
+      replyMessage: checklist.nextQuestionReply,
+      interestLevel: 'medium',
+      qualificationStatus: 'chatting',
+      intent: 'fit_confirmed',
+      notes: `[MORNO · Qualificando] ${checklist.briefingSummary} | Aguardando confirmação de handoff`,
       shouldNotifyHuman: false
     };
   }
@@ -920,19 +1404,20 @@ async function analyzeHeuristic(
   }
 
   return {
-    replyMessage: `Legal! 😊\n\nPosso pedir pro Gustavo te mandar uma análise rapidinha por aqui mesmo mostrando o que dá pra melhorar na ${lead.company_name}?`,
+    replyMessage: checklist.nextQuestionReply,
     interestLevel: 'medium',
     qualificationStatus: 'chatting',
     intent: 'fit_confirmed',
-    notes: `[MORNO · Descoberta] Continuação (turno ${turns.aiResponseTurns + 1}): "${incomingText.slice(0, 75)}"`,
+    notes: `[MORNO · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`,
     shouldNotifyHuman: false
   };
 }
 
 /**
- * Guardrail determinístico pós-LLM ("Anti-Sim-Cego"):
- * Garante que mesmo se o LLM tentar qualificar um "sim" solto, uma saudação, uma URA ou uma dúvida inicial,
- * o lead permaneça em descoberta ("chatting") com uma resposta inteligente e útil.
+ * Guardrail determinístico pós-LLM ("Anti-Alucinação" + "Qualificação Real"):
+ * 1. Bloqueia alucinações (preços inventados, Mossoró não perguntado, vazamento entre perfis, textão, JSON/meta-IA).
+ * 2. Bloqueia passagem prematura pro operador enquanto ainda faltam itens obrigatórios do checklist (especialmente no Sérgio!).
+ * 3. Garante mensagem curta e cordial de transição quando a qualificação realmente termina.
  */
 export async function validateQualificationDecision(params: {
   result: AIQualificationResult;
@@ -943,7 +1428,9 @@ export async function validateQualificationDecision(params: {
 }): Promise<AIQualificationResult> {
   const { result, lead, incomingText, history, profile } = params;
   const combinedText = buildEffectiveInboundText(incomingText, history);
+  const allLeadText = getAllLeadInboundText(history, incomingText);
   const turns = analyzeConversationTurns(history);
+  const checklist = extractQualificationChecklist(history, incomingText, lead, profile);
 
   // 1. Auto-resposta / URA nunca qualifica e não recebe spam da IA
   if (isAutoReplyOrBotMenu(combinedText)) {
@@ -959,12 +1446,15 @@ export async function validateQualificationDecision(params: {
 
   // 2. Recusa/negação explícita NUNCA pode virar qualified (corrige falsos positivos tipo "não me interessa")
   if (hasExplicitRefusalOrNegation(combinedText, profile)) {
+    const sanitizedClosing =
+      result.qualificationStatus === 'disqualified'
+        ? sanitizeAIReply(result.replyMessage, profile, incomingText, allLeadText)
+        : null;
     const closing =
-      result.qualificationStatus === 'disqualified' && result.replyMessage?.trim()
-        ? result.replyMessage.trim()
-        : profile === 'sergio'
-          ? 'Perfeito! Agradeço muito pelo retorno e pela atenção.\n\nSe precisarem de cotações no futuro, ficamos à disposição. Tenha um excelente dia! 🙏'
-          : 'Perfeito! Agradeço muito pelo retorno e pela atenção.\n\nQualquer coisa no futuro, estamos à disposição. Tenha um excelente dia! 🙏';
+      sanitizedClosing ||
+      (profile === 'sergio'
+        ? 'Tranquilo! Obrigado pelo retorno e pela atenção.\n\nSe precisarem de cotação no futuro, estamos por aqui. Ótimo dia! 🙏'
+        : 'Tranquilo! Obrigado pelo retorno e pela atenção.\n\nQualquer coisa no futuro, estamos à disposição. Ótimo dia! 🙏');
     return {
       replyMessage: closing,
       interestLevel: 'none',
@@ -974,6 +1464,9 @@ export async function validateQualificationDecision(params: {
       shouldNotifyHuman: false
     };
   }
+
+  // Sanitiza qualquer texto gerado pelo LLM (retorna null se vazio ou se detectar alucinação!)
+  const sanitizedReply = sanitizeAIReply(result.replyMessage, profile, incomingText, allLeadText);
 
   // Normaliza status/interestLevel retornados pelo LLM
   const normalizedLevel: InterestLevel =
@@ -988,34 +1481,45 @@ export async function validateQualificationDecision(params: {
           ? 'none'
           : 'medium';
 
+  const alreadyPromised = checkAlreadyPromisedContact(history);
+  const politeClosingAfterPromise = alreadyPromised && isThankYouOrPoliteClosing(incomingText);
   const wantsQualified =
     result.qualificationStatus === 'qualified' || normalizedLevel === 'high';
 
-  if (wantsQualified) {
-    const alreadyPromised = checkAlreadyPromisedContact(history);
-    const politeClosingAfterPromise = alreadyPromised && isThankYouOrPoliteClosing(incomingText);
-    const strongSignal = hasStrongCommercialSignal(combinedText, profile);
-    const confirmedHandoff =
-      turns.lastOutboundOfferedHandoff && isPositiveHandoffConfirmation(combinedText);
+  const replyPromisesImmediateHandoff = Boolean(
+    sanitizedReply &&
+      checkAlreadyPromisedContact([
+        {
+          id: 'check',
+          lead_phone: lead.phone,
+          direction: 'outbound',
+          sender: 'ai',
+          content: sanitizedReply,
+          created_at: new Date().toISOString()
+        }
+      ])
+  );
 
-    // Bloqueia qualificação prematura para:
-    // - "sim" solto / saudação / "sou eu" / "pode falar" sem oferta prévia de handoff
-    // - pergunta exploratória pura ("como funciona?", "me explica melhor") sem sinal comercial forte
+  if (wantsQualified) {
+    // Bloqueia qualificação prematura enquanto o checklist real ainda não foi concluído!
     const isPremature =
       !politeClosingAfterPromise &&
-      !strongSignal &&
-      (!confirmedHandoff || isExploratoryQuestion(combinedText));
+      (!checklist.canQualifyNow || (isExploratoryQuestion(combinedText) && !checklist.hasDirectHumanRequest));
 
     if (isPremature) {
       const fallback = await analyzeHeuristic(lead, incomingText, history, profile);
-      const safeInterest: InterestLevel = isBareAffirmativeOrGreeting(combinedText)
-        ? turns.aiResponseTurns === 0
+      const safeInterest: InterestLevel =
+        isBareAffirmativeOrGreeting(combinedText) && turns.aiResponseTurns === 0
           ? 'low'
-          : 'medium'
-        : 'medium';
+          : 'medium';
+
+      // Só aproveita o texto do LLM se ele passou no anti-alucinação, faz uma pergunta e NÃO promete passagem imediata pro operador
       const safeReply =
-        result.replyMessage && result.replyMessage.trim().length >= 12
-          ? result.replyMessage.trim()
+        sanitizedReply &&
+        sanitizedReply.length >= 15 &&
+        !replyPromisesImmediateHandoff &&
+        sanitizedReply.includes('?')
+          ? sanitizedReply
           : fallback.replyMessage;
 
       return {
@@ -1023,37 +1527,68 @@ export async function validateQualificationDecision(params: {
         interestLevel: safeInterest,
         qualificationStatus: 'chatting',
         intent: isExploratoryQuestion(combinedText) ? 'curiosity' : 'fit_confirmed',
-        notes: `[${safeInterest === 'low' ? 'FRIO' : 'MORNO'} · Em descoberta] ${result.notes || fallback.notes}`,
+        notes: `[${safeInterest === 'low' ? 'FRIO' : 'MORNO'} · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`,
         shouldNotifyHuman: false
       };
     }
 
-    // Qualificação legítima confirmada!
+    // Qualificação legítima confirmada! Envia 1 mensagem curta e simpática de transição (se ainda não prometeu contato)
+    const handoffReply = politeClosingAfterPromise
+      ? sanitizedReply || ''
+      : alreadyPromised
+        ? ''
+        : sanitizedReply && sanitizedReply.length >= 12 && !sanitizedReply.includes('?')
+          ? sanitizedReply
+          : buildQualifiedHandoffMessage(profile, checklist);
+
     return {
-      replyMessage: politeClosingAfterPromise ? result.replyMessage || '' : '',
+      replyMessage: handoffReply,
       interestLevel: 'high',
       qualificationStatus: 'qualified',
-      intent: result.intent || (strongSignal ? 'pricing_or_demo' : 'ready_for_handoff'),
-      notes: result.notes?.startsWith('[')
-        ? result.notes
-        : `[QUENTE · Qualificado] ${result.notes || incomingText.slice(0, 90)}`,
+      intent: result.intent || (checklist.hasDirectHumanRequest ? 'ready_for_handoff' : 'pricing_or_demo'),
+      notes: `[QUENTE · Qualificado] ${checklist.briefingSummary}`,
       shouldNotifyHuman: true
     };
   }
 
-  // Se ficou em chatting mas o LLM devolveu resposta vazia por engano, gera resposta contextual
-  if (result.qualificationStatus === 'chatting' && !result.replyMessage?.trim()) {
+  // Se o LLM manteve em chatting, MAS o checklist real já está 100% completo + com intenção comercial (ou pedido direto de humano), promove a qualificado!
+  if (
+    result.qualificationStatus === 'chatting' &&
+    checklist.canQualifyNow &&
+    !isExploratoryQuestion(combinedText)
+  ) {
+    return {
+      replyMessage: alreadyPromised ? '' : buildQualifiedHandoffMessage(profile, checklist),
+      interestLevel: 'high',
+      qualificationStatus: 'qualified',
+      intent: checklist.hasDirectHumanRequest ? 'ready_for_handoff' : 'pricing_or_demo',
+      notes: `[QUENTE · Qualificado] ${checklist.briefingSummary}`,
+      shouldNotifyHuman: true
+    };
+  }
+
+  // Se ficou em chatting, mas o texto foi rejeitado pelo anti-alucinação, veio vazio OU prometeu handoff antes da hora: usa fallback contextual seguro!
+  if (
+    result.qualificationStatus === 'chatting' &&
+    (!sanitizedReply || (!checklist.canQualifyNow && replyPromisesImmediateHandoff))
+  ) {
     const fallback = await analyzeHeuristic(lead, incomingText, history, profile);
     return {
       ...result,
       replyMessage: fallback.replyMessage,
-      interestLevel: normalizedLevel === 'none' ? 'low' : normalizedLevel
+      interestLevel: normalizedLevel === 'none' ? 'low' : normalizedLevel,
+      notes: fallback.notes
     };
   }
 
   return {
     ...result,
-    interestLevel: normalizedLevel
+    replyMessage: sanitizedReply || result.replyMessage,
+    interestLevel: normalizedLevel,
+    notes:
+      result.notes?.startsWith('[')
+        ? result.notes
+        : `[${normalizedLevel === 'low' ? 'FRIO' : 'MORNO'} · Qualificando] ${checklist.briefingSummary}${checklist.missing.length ? ` | Falta: ${checklist.missing.join(', ')}` : ''}`
   };
 }
 
@@ -1118,8 +1653,10 @@ async function callLLM(
     const activeProfile = resolveAutomationProfileId(settings.profile);
     const combinedIncoming = buildEffectiveInboundText(incomingText, history);
     const turns = analyzeConversationTurns(history);
+    const checklist = extractQualificationChecklist(history, incomingText, lead, activeProfile);
     const evolutionaryContext = await buildEvolutionaryPromptContext(activeProfile, lead);
     const structuredTurns = buildStructuredTurnsForLLM(history, combinedIncoming);
+    const safeProfilePrompt = resolveSafeProfilePrompt(settings.ai_prompt, activeProfile);
 
     const saltContext =
       activeProfile === 'sergio'
@@ -1137,20 +1674,13 @@ async function callLLM(
 - Planos/valores/prazos: NÃO constam no site. NUNCA invente preços, prazos ou estatísticas — encaminhe ao Gustavo.`
         : '';
 
-    const fallbackPrompt =
-      activeProfile === 'gustavo_ecoprev'
-        ? `Você é o agente comercial da equipe do Gustavo, da Ecoclinic (clínica de medicina ocupacional), conversando pelo WhatsApp de forma social, leve e didática para firmar parcerias com advogados e escritórios trabalhistas (laudos periciais e previdenciários pelo EcoPrev: ${ECOPREV_URL}).`
-        : activeProfile === 'sergio'
-          ? 'Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial), conversando pelo WhatsApp de forma leve, social e direta.'
-          : 'Você é o agente comercial da equipe do Gustavo (Studio de Sites, Sistemas e Marca), conversando pelo WhatsApp de forma leve, social e didática.';
-
-    const consultantName = activeProfile === 'sergio' ? 'nosso consultor comercial' : 'o Gustavo';
+    const consultantName = activeProfile === 'sergio' ? 'o Sérgio' : 'o Gustavo';
     const nextStepLabel =
       activeProfile === 'sergio'
-        ? 'uma cotação rápida (perguntando tipo de sal e volume médio mensal)'
+        ? 'montar uma cotação certinha com o Sérgio (SOMENTE depois de descobrir tipo de sal, volume mensal e embalagem)'
         : activeProfile === 'gustavo_ecoprev'
-          ? 'uma conversa rápida com o Gustavo pra mostrar a parceria e o EcoPrev na prática'
-          : 'uma análise rapidinha com o Gustavo';
+          ? 'uma conversa rápida com o Gustavo pra mostrar a parceria e o EcoPrev na prática (SOMENTE depois de entender os casos/demanda do escritório)'
+          : 'uma análise rapidinha com o Gustavo (SOMENTE depois de entender o que a empresa precisa melhorar)';
 
     const disqualifyExamples =
       activeProfile === 'sergio'
@@ -1160,7 +1690,7 @@ async function callLLM(
           : `- Disser que NÃO QUER, NÃO TEM INTERESSE ou JÁ TEM AGÊNCIA/EQUIPE/ALGUÉM que faz isso.`;
 
     const systemInstruction = `
-${settings.ai_prompt || fallbackPrompt}
+${safeProfilePrompt}
 
 DADOS DO LEAD ATUAL:
 - Empresa/Escritório: ${lead.company_name}
@@ -1168,6 +1698,16 @@ DADOS DO LEAD ATUAL:
 - Segmento: ${lead.segment || 'Geral'}${saltContext}${ecoPrevContext}
 - Turnos de resposta da IA até agora: ${turns.aiResponseTurns}
 - A IA já ofereceu handoff/demo/cotação no último turno? ${turns.lastOutboundOfferedHandoff ? 'SIM' : 'NÃO'}
+
+CHECKLIST DE QUALIFICAÇÃO EM TEMPO REAL (OBRIGATÓRIO SEGUIR À RISCA):
+- Já identificado na conversa: ${checklist.collected.length ? checklist.collected.join(' | ') : 'Nada ainda'}
+- AINDA FALTA DESCOBRIR ANTES DE PASSAR AO OPERADOR: ${checklist.missing.length ? checklist.missing.join(' | ') : 'Checklist completo!'}
+- PODE QUALIFICAR AGORA? ${
+      checklist.canQualifyNow
+        ? 'SIM — o checklist já está completo com intenção comercial (ou o lead pediu explicitamente pra falar direto com o operador). Pode marcar "qualified" e mandar uma despedida bem curtinha avisando que o operador já vai chamar.'
+        : 'NÃO — PROIBIDO marcar "qualified" agora! Mantenha em "chatting", NÃO diga que o operador vai chamar agora e pergunte de forma simpática APENAS o que ainda falta descobrir.'
+    }
+- Sugestão segura de próxima pergunta (se ficar em "chatting"): ${checklist.nextQuestionReply}
 ${evolutionaryContext}
 
 ESTILO WHATSAPP SOCIAL, CURTO E DIDÁTICO (PRIORIDADE MÁXIMA):
@@ -1176,44 +1716,49 @@ ESTILO WHATSAPP SOCIAL, CURTO E DIDÁTICO (PRIORIDADE MÁXIMA):
 - PROIBIDO MEMORANDO OU TEXTÃO: use NO MÁXIMO 2 balões bem curtos separados por \\n\\n (ideal até 240 caracteres no total; nunca passe de 320 caracteres). Cada balão deve ter só 1 ou 2 frases curtinhas!
 - ZERO JARGÃO TÉCNICO DESNECESSÁRIO: explique tudo em português simples e didático. NÃO jogue termos pesados como "CID-10/CID-11", "concausalidade", "capacidade laborativa", "dossiê clínico em protocolo único", "papel timbrado oficial", "SEO/GEO", "Generative Engine Optimization" — só mencione se o lead perguntar especificamente por eles.
 
-REGRAS DE VERACIDADE E LOCALIZAÇÃO (RIGOR ABSOLUTO):
-- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores, planos, prazos, nomes de clientes, estatísticas ou condições comerciais. Se perguntarem, diga naturalmente que ${consultantName} passa certinho em seguida.
+REGRAS DE VERACIDADE E LOCALIZAÇÃO (RIGOR ABSOLUTO — ZERO ALUCINAÇÃO):
+- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores em R$, descontos, planos, prazos, nomes de clientes, estatísticas ou condições comerciais. Se perguntarem preço antes de completar o checklist, diga naturalmente que o valor varia conforme a necessidade e pergunte o que ainda falta!
 - LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/${activeProfile === 'sergio' ? 'a empresa' : activeProfile === 'gustavo_ecoprev' ? 'o Gustavo e a Ecoclinic' : 'Gustavo'} é de Mossoró - RN e atende o Brasil todo. SÓ mencione Mossoró - RN SE o lead perguntar explicitamente de onde vocês são ou onde ficam.
-- ANTI-REPETIÇÃO: Leia todo o histórico. NUNCA repita a mensagem inicial nem faça uma pergunta que o lead já respondeu.
+- ANTI-REPETIÇÃO: Leia todo o histórico. NUNCA repita a mensagem inicial nem pergunte algo que já está em "Já identificado na conversa".
 
 RUBRICA INTELIGENTE DE CLASSIFICAÇÃO E QUALIFICAÇÃO (SEGUIR À RISCA):
 1. "chatting" com interestLevel "low" (FRIO / Abertura ou URA):
    - Saudações ("olá", "bom dia", "tudo bem?"), respostas automáticas/URA de WhatsApp Business (neste caso devolva replyMessage: ""), confirmações vagas de 1 palavra ("sim", "ok", "sou eu", "pode falar", "quem fala?").
-   - REGRA CRÍTICA: Um simples "sim", "sou eu", "pode falar" ou "atuamos sim" no início da conversa NUNCA é "qualified"! Responda de forma social e leve, explique de um jeito simples sem repetir o texto inicial e faça 1 pergunta curta pra entender se eles têm demanda.
-2. "chatting" com interestLevel "medium" (MORNO / Curiosidade ou Fit em Descoberta):
-   - Lead perguntou "como funciona?", "me explica melhor", "o que fazem?", "quais laudos?", "como funciona a parceria?", "interessante" ou confirmou fit ("atuamos com trabalhista", "usamos sal") SEM ainda pedir preço/proposta/demonstração nem confirmar handoff após oferta prévia.
-   - NUNCA qualifique e silencie deixando uma pergunta sem resposta! RESPONDA a dúvida de forma simples e didática em 2 balõezinhos curtos e convide para ${nextStepLabel}.
-3. "qualified" com interestLevel "high" (QUENTE / Pronto para Handoff Humano -> replyMessage: "", shouldNotifyHuman: true):
-   - SOMENTE atribua "qualified" quando houver SINAL COMERCIAL CONCRETO (sem negação):
-     a) Pediu explicitamente preço, valor, planos, orçamento, cotação, tabela, proposta, credenciamento, demonstração, reunião ou ligação.
-     b) Pediu explicitamente para falar com ${consultantName} ou fechar/contratar/firmar parceria.
-     c) Confirmou positivamente o convite de handoff DEPOIS que a IA já explicou a proposta e ofereceu o contato em um turno anterior (ou seja, quando "A IA já ofereceu handoff no último turno" = SIM e o lead respondeu confirmando sem fazer uma nova pergunta aberta).
+   - REGRA CRÍTICA: Um simples "sim", "sou eu", "pode falar", "atuamos sim" ou "usamos sim" NUNCA é "qualified"!
+2. "chatting" com interestLevel "medium" (MORNO / Curiosidade ou Qualificação em Andamento):
+   - Lead perguntou "como funciona?", "me explica melhor", "qual o preço?", "me manda a tabela", "tenho interesse" ou deu apenas parte dos dados enquanto "PODE QUALIFICAR AGORA?" = NÃO.
+   - NUNCA qualifique antes de completar o checklist! Responda a dúvida de forma simples e pergunte naturalmente o que falta pra ${nextStepLabel}.
+3. "qualified" com interestLevel "high" (QUENTE / Qualificação Concluída -> shouldNotifyHuman: true):
+   - SOMENTE atribua "qualified" quando "PODE QUALIFICAR AGORA?" for SIM!
+   - Quando marcar "qualified", escreva em "replyMessage" UMA mensagem bem curta e simpática de transição (sem perguntas!) avisando que anotou tudo e que ${consultantName} já vai chamar por aqui.
 4. "disqualified" com interestLevel "none" (DESCARTADO / Sem interesse -> shouldNotifyHuman: false):
    ${disqualifyExamples}
    - OU pediu para parar de enviar mensagens / número errado.
    - NUNCA insista, NÃO contorne a objeção e NÃO faça novas perguntas: apenas agradeça e se despeça cordialmente em 2 frases bem curtas.
 
 FORMATAÇÃO FINAL:
-- Em "replyMessage", escreva 2 balões curtos separados por quebra de linha dupla (\\n\\n) — ou '' se qualified ou URA automática.
+- Em "replyMessage", escreva no máximo 2 balões curtos separados por quebra de linha dupla (\\n\\n) — ou '' apenas se URA automática.
 - Em "notes", escreva um resumo curto e útil para o vendedor começando com a temperatura: "[QUENTE · ...]", "[MORNO · ...]", "[FRIO · ...]" ou "[DESCARTADO · ...]".
 
 Responda ESTRITAMENTE em JSON válido:
 {
-  "replyMessage": "2 balões curtos separados por \\n\\n (máximo ~240 caracteres, tom social e didático — ou '' se qualified ou URA).",
+  "replyMessage": "1 ou 2 balões curtos separados por \\n\\n (máximo ~240 caracteres, tom social e didático — ou '' se URA).",
   "interestLevel": "high" | "medium" | "low" | "none",
   "qualificationStatus": "qualified" | "disqualified" | "chatting",
   "intent": "greeting" | "auto_reply" | "identity_check" | "curiosity" | "fit_confirmed" | "objection" | "pricing_or_demo" | "ready_for_handoff" | "not_interested" | "polite_closing",
-  "notes": "[QUENTE|MORNO|FRIO|DESCARTADO · Motivo] Resumo objetivo em 1 frase.",
+  "notes": "[QUENTE|MORNO|FRIO|DESCARTADO · Motivo] Resumo objetivo com os dados coletados.",
   "shouldNotifyHuman": true/false
 }
 `.trim();
 
-    // 1. Google Gemini (com systemInstruction e turnos estruturados)
+    const extractJsonObject = (raw: string): AIQualificationResult | null => {
+      const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
+      const match = cleaned.match(/\{[\s\S]*\}/);
+      if (!match) return null;
+      return JSON.parse(match[0]) as AIQualificationResult;
+    };
+
+    // 1. Google Gemini (com systemInstruction, turnos estruturados e thinkingBudget=0 no 2.5)
     const shouldTryGemini =
       settings.ai_provider === 'gemini' ||
       apiKey.startsWith('AIza') ||
@@ -1247,16 +1792,21 @@ Responda ESTRITAMENTE em JSON válido:
         try {
           const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
 
+          const generationConfig: Record<string, unknown> = {
+            responseMimeType: 'application/json',
+            temperature: 0.15
+          };
+          if (model.startsWith('gemini-2.5')) {
+            generationConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+
           const res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemInstruction }] },
               contents: geminiContents,
-              generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.25
-              }
+              generationConfig
             }),
             signal: AbortSignal.timeout(15000)
           });
@@ -1268,10 +1818,19 @@ Responda ESTRITAMENTE em JSON válido:
           }
 
           const data = await res.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const parts: Array<{ thought?: boolean; text?: string }> = Array.isArray(
+            data?.candidates?.[0]?.content?.parts
+          )
+            ? data.candidates[0].content.parts
+            : [];
+          const rawText = parts
+            .filter(p => !p?.thought && typeof p?.text === 'string')
+            .map(p => p.text as string)
+            .join('')
+            .trim();
           if (rawText) {
-            const cleanJson = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-            return JSON.parse(cleanJson) as AIQualificationResult;
+            const parsed = extractJsonObject(rawText);
+            if (parsed) return parsed;
           }
         } catch (mErr) {
           console.warn(`[AI SDR] Exceção com modelo ${model}:`, mErr);
@@ -1303,7 +1862,7 @@ Responda ESTRITAMENTE em JSON válido:
           model: settings.ai_model && !settings.ai_model.includes('gemini') ? settings.ai_model : 'llama-3.3-70b-versatile',
           messages: chatMessages,
           response_format: { type: 'json_object' },
-          temperature: 0.25
+          temperature: 0.15
         }),
         signal: AbortSignal.timeout(15000)
       });
@@ -1312,7 +1871,8 @@ Responda ESTRITAMENTE em JSON válido:
         const data = await res.json();
         const content = data.choices?.[0]?.message?.content;
         if (content) {
-          return JSON.parse(content) as AIQualificationResult;
+          const parsed = extractJsonObject(content);
+          if (parsed) return parsed;
         }
       }
     }
@@ -1341,7 +1901,7 @@ Responda ESTRITAMENTE em JSON válido:
           model: settings.ai_model && !settings.ai_model.includes('gemini') ? settings.ai_model : 'gpt-4o-mini',
           messages: chatMessages,
           response_format: { type: 'json_object' },
-          temperature: 0.25
+          temperature: 0.15
         }),
         signal: AbortSignal.timeout(15000)
       });
@@ -1350,7 +1910,8 @@ Responda ESTRITAMENTE em JSON válido:
         const data = await res.json();
         const content = data.choices?.[0]?.message?.content;
         if (content) {
-          return JSON.parse(content) as AIQualificationResult;
+          const parsed = extractJsonObject(content);
+          if (parsed) return parsed;
         }
       }
     }
@@ -1770,9 +2331,8 @@ export async function processIncomingWhatsAppMessage(
     notes: analysis.notes
   }).catch(err => console.warn('[AI Learning] Erro ao registrar aprendizado:', err));
 
-  // 2. Se o lead foi QUALIFICADO: move para Qualificados e NÃO RESPONDE MAIS NADA (ou envia cordialidade de encerramento se já havia promessa)
+  // 2. Se o lead foi QUALIFICADO: move para Qualificados, trava human_takeover e envia 1 única mensagem curta de transição (se ainda não havia promessa)
   if (isNowQualified) {
-    await persistCurrentlyTyping(null);
     await updateAutomationLead(targetPhone, {
       status: 'qualified',
       interest_level: 'high',
@@ -1788,18 +2348,72 @@ export async function processIncomingWhatsAppMessage(
         status: 'qualified',
         qualification_notes: analysis.notes || `Respondeu com interesse: "${trimmedText.slice(0, 70)}"`
       },
-      `🔥 Lead Qualificado! "${trimmedText.slice(0, 60)}" — Pronto para ${consultantLabel} assumir!`
+      `🔥 Lead Qualificado! ${analysis.notes || `"${trimmedText.slice(0, 60)}"`} — Pronto para ${consultantLabel} assumir!`
     ).catch(() => {});
+
+    const handoffMessage =
+      analysis.replyMessage && !checkAlreadyPromisedContact(history)
+        ? analysis.replyMessage.trim()
+        : '';
+
+    let sentHandoff = false;
+    if (handoffMessage) {
+      lastAiReplyTimestampByPhone.set(canonicalDigits, Date.now());
+      await persistCurrentlyTyping({
+        phone: targetPhone,
+        company_name: currentLead.company_name,
+        started_at: new Date().toISOString(),
+        estimated_duration_sec: Math.max(8, Math.min(25, Math.round(handoffMessage.length * 0.14))),
+        message_preview: handoffMessage.slice(0, 80)
+      });
+      try {
+        const sendRes = await sendWhatsAppHumanBubbles(
+          {
+            phone: targetPhone,
+            message: handoffMessage,
+            is_reply: true
+          },
+          async (bubbleText, index, total) => {
+            await addAutomationMessage(targetPhone, 'outbound', 'ai', bubbleText);
+            await addAutomationLog(
+              'dispatch',
+              `🤖 IA SDR enviou transição de handoff [${index + 1}/${total}] para ${currentLead.company_name}: "${bubbleText}"`,
+              targetPhone
+            );
+          }
+        );
+        sentHandoff = Boolean(sendRes.success || sendRes.queued);
+        if (!sentHandoff) {
+          await addAutomationLog(
+            'error',
+            `⚠️ Falha ao enviar mensagem de transição para ${currentLead.company_name}: ${sendRes.error || sendRes.message}`,
+            targetPhone
+          );
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Erro desconhecido';
+        console.error('[AI SDR] Falha ao enviar mensagem de transição de handoff:', err);
+        await addAutomationLog(
+          'error',
+          `⚠️ Erro ao enviar transição para ${currentLead.company_name}: ${msg}`,
+          targetPhone
+        );
+      } finally {
+        await persistCurrentlyTyping(null);
+      }
+    } else {
+      await persistCurrentlyTyping(null);
+    }
 
     await addAutomationLog(
       'qualified',
-      `🔥 Lead ${currentLead.company_name} (${targetPhone}) QUALIFICADO + Padrão salvo no Cérebro da IA! Movido para Qualificados para ${consultantLabel} assumir. Mensagem: "${trimmedText}"`,
+      `🔥 Lead ${currentLead.company_name} (${targetPhone}) QUALIFICADO (${analysis.notes || trimmedText}). Movido para Qualificados para ${consultantLabel} assumir.`,
       targetPhone
     );
 
     return {
       success: true,
-      replied: false,
+      replied: sentHandoff,
       lead: {
         ...currentLead,
         status: 'qualified',

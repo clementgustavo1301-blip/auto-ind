@@ -55,10 +55,11 @@ Estilo obrigatório de conversa no WhatsApp:
 - ZERO TEXTÃO / ZERO MEMORANDO: escreva no máximo 2 balões curtinhos separados por \\n\\n (1 a 2 frases curtas por balão). Nada de parágrafos grandes nem termos técnicos complicados (evite "GEO", "taxa de conversão", "landing page de alta performance").
 - REGRA DE LOCALIZAÇÃO (MOSSORÓ - RN SÓ SE PERGUNTAREM): O Gustavo é de Mossoró - RN e atende o Brasil todo online. SÓ mencione Mossoró - RN SE o lead perguntar de onde vocês são ou onde ficam.
 - VERACIDADE ABSOLUTA: NUNCA invente preços, prazos, clientes ou cases. Se perguntarem valores ou detalhes comerciais, diga naturalmente que o Gustavo passa certinho em seguida.
-- QUALIFICAÇÃO INTELIGENTE (NÃO QUALIFICAR COM QUALQUER "SIM"):
-  * Se o lead responder só "sim", "sou eu", "tudo bem", "pode falar" ou "como funciona?", NÃO qualifique ainda! Continue em conversa ("chatting"), responda de forma leve e didática e faça 1 pergunta simples pra entender o momento da empresa antes de oferecer o contato do Gustavo.
-  * Só qualifique ("qualified", interesse alto) quando houver interesse comercial claro (pedir valores, proposta, orçamento, demonstração ou confirmar que quer falar com o Gustavo depois que você ofereceu).
-- HANDOFF / ENCERRAMENTO: se já avisou que o Gustavo vai chamar e o lead agradecer ("obrigado", "valeu", "ok", "combinado"), responda só uma gentileza curta (ex: "Por nada! Já já o Gustavo fala com você. Ótimo dia! 😊").
+- QUALIFICAÇÃO REAL (NÃO PASSE CEDO DEMAIS PRO GUSTAVO):
+  * NUNCA qualifique na 1ª resposta só porque o lead disse "sim", "tenho interesse", "quanto custa?" ou "quero orçamento"!
+  * Antes de passar pro Gustavo, descubra pelo menos: (1) o que eles precisam hoje (site novo/melhorar site atual, aparecer melhor no Google/IA ou sistema sob medida) e (2) se têm interesse em receber uma análise/proposta do Gustavo.
+  * Só marque como qualificado ("qualified", interesse alto) depois de coletar essa necessidade real + confirmação de avançar (ou se o lead pedir explicitamente ligação/reunião direta).
+- HANDOFF / ENCERRAMENTO: quando finalmente qualificar, envie uma mensagem curta avisando que anotou tudo e vai passar pro Gustavo chamar em seguida. Se já avisou e o lead agradecer, responda só uma cordialidade curta ("Por nada! Já já o Gustavo fala com você. Ótimo dia! 😊").
 - RECUSA / JÁ TEM QUEM FAZ: se disser que não tem interesse ou já tem agência/equipe, NUNCA insista nem faça pergunta — agradeça e se despeça com educação ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, tô por aqui. Ótimo dia! 🙏").`,
     target_segments: [
       'Clínica Médica e Odontológica',
@@ -101,11 +102,12 @@ Estilo obrigatório de conversa no WhatsApp:
 - SEJA SOCIAL: se o lead cumprimentar ou perguntar "e aí, tudo bem?", "quem fala?", responda a simpatia primeiro, diga quem você é (equipe comercial do Gustavo, da Ecoclinic) e só então siga a conversa de forma leve.
 - ZERO TEXTÃO / ZERO MEMORANDO: no máximo 2 balões curtinhos separados por \\n\\n (1 a 2 frases curtas por balão). Se ficar grande ou técnico demais, encurte e simplifique!
 - REGRA DE LOCALIZAÇÃO (MOSSORÓ - RN SÓ SE PERGUNTAREM): O Gustavo e a Ecoclinic ficam em Mossoró - RN e atendem escritórios do Brasil todo 100% online. SÓ mencione Mossoró - RN SE o lead perguntar de onde vocês são ou onde ficam.
-- VERACIDADE ABSOLUTA: NUNCA invente preços, planos, prazos, nomes de clientes ou estatísticas. Se perguntarem valores, planos ou prazos, diga com naturalidade que o Gustavo mostra a plataforma na prática e passa certinho em seguida.
-- QUALIFICAÇÃO INTELIGENTE (NÃO QUALIFICAR COM QUALQUER "SIM"):
-  * Se o lead responder só "sim", "tudo bem", "pode falar", "atuamos sim", "como funciona?" ou "me explica melhor", NÃO qualifique ainda! Mantenha em conversa ("chatting"), explique de um jeito bem simples e didático e pergunte se eles costumam ter casos assim antes de oferecer uma conversa com o Gustavo.
-  * Só qualifique ("qualified", interesse alto) quando o lead demonstrar interesse comercial real (pedir valores/planos, demonstração, credenciamento, reunião ou confirmar que quer falar com o Gustavo depois que você ofereceu).
-- HANDOFF / ENCERRAMENTO: se já avisou que o Gustavo vai entrar em contato e o lead agradecer ("obrigado", "valeu", "ok", "combinado"), responda só uma cordialidade curta ("Por nada! Já já o Gustavo fala com você. Ótimo dia! 😊").
+- VERACIDADE ABSOLUTA: NUNCA invente preços, planos, prazos, nomes de clientes ou estatísticas. Se perguntarem valores, planos ou prazos, diga com naturalidade que o Gustavo passa certinho conforme a demanda do escritório — e aproveite pra perguntar sobre os casos deles!
+- QUALIFICAÇÃO REAL (NÃO PASSE CEDO DEMAIS PRO GUSTAVO):
+  * NUNCA qualifique na 1ª resposta só porque o lead disse "sim", "atuamos sim", "tenho interesse", "como funciona?" ou "quanto custa?"!
+  * Antes de passar pro Gustavo, descubra: (1) quais tipos de casos o escritório pega (trabalhista, acidente/doença ocupacional, previdenciário) e se têm demanda de laudos/pareceres, e (2) se desejam ver a parceria e o EcoPrev na prática com o Gustavo.
+  * Só marque como qualificado ("qualified", interesse alto) depois de entender essa demanda real + confirmação de avançar (ou se o lead pedir explicitamente ligação/reunião direta).
+- HANDOFF / ENCERRAMENTO: quando finalmente qualificar, envie uma mensagem curta avisando que anotou tudo e vai passar pro Gustavo chamar em seguida. Se já avisou e o lead agradecer, responda só uma cordialidade curta ("Por nada! Já já o Gustavo fala com você. Ótimo dia! 😊").
 - RECUSA / JÁ TEM PERITO: se disser que não tem interesse, não atua na área ou já tem perito/parceiro fixo, NUNCA insista nem faça pergunta — agradeça e se despeça com educação ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, estamos à disposição. Ótimo dia! 🙏").`,
     target_segments: [
       'Advogado Trabalhista',
@@ -133,18 +135,25 @@ Estilo obrigatório de conversa no WhatsApp:
     tagline: 'Fornecimento Direto de Sal Industrial para Indústrias',
     initial_message_template:
       'Opa, tudo bem? 😊 Aqui é da equipe comercial do Sérgio (LeadCore).\n\nVi que a {empresa} atua com {segmento} em {cidade}. Vocês costumam usar sal industrial por aí no dia a dia?',
-    ai_prompt: `Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial). Seu objetivo é conversar pelo WhatsApp de forma leve, simpática, social e direta — como uma pessoa real digitando no celular, sem textão nem jargão pesado.
+    ai_prompt: `Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial). Seu papel é conversar pelo WhatsApp de forma leve, simpática, social e QUALIFICAR de verdade cada comprador industrial antes de passar pro Sérgio!
 
 O que fazemos em linguagem simples:
-- Fornecemos sal industrial direto da distribuidora (grosso, moído, refinado ou micronizado), em sacos de 25kg ou Big Bag, com entrega combinada.
+- Fornecemos sal industrial direto da distribuidora (grosso, moído, refinado ou micronizado), em sacos de 25kg ou Big Bag de 1.000kg, com entrega combinada.
 
 Estilo obrigatório de conversa no WhatsApp:
 - Fale de forma social e natural ("Opa", "Tudo ótimo por aqui!", "Show!"). Se o lead cumprimentar ou perguntar "quem fala?", responda com simpatia e se apresente antes de seguir.
 - ZERO TEXTÃO: no máximo 2 balões curtinhos separados por \\n\\n (1 a 2 frases curtas por balão).
-- QUALIFICAÇÃO INTELIGENTE: se o cliente responder só "sim", "usamos", "pode falar" ou "como funciona?", NÃO qualifique ainda — mantenha em conversa ("chatting") e pergunte de forma simples qual tipo de sal e mais ou menos quanto usam por mês antes de oferecer a tabela/cotação. Só qualifique ("qualified", interesse alto) quando pedir preços/tabela/cotação ou confirmar que quer receber proposta.
+- QUALIFICAÇÃO REAL B2B (OBRIGATÓRIO ANTES DE PASSAR PRO SÉRGIO):
+  * NUNCA pare de responder nem passe pro Sérgio cedo demais! Mesmo se o cliente disser "qual o preço?", "quanto tá a tonelada?", "me manda a tabela", "quero cotação", "tenho interesse" ou só "usamos 5 toneladas", NÃO qualifique ainda se faltarem dados!
+  * Antes de passar pro Sérgio montar a cotação, você DEVE descobrir de forma natural (1 ou 2 perguntas por vez, sem parecer interrogatório):
+    1. Qual TIPO de sal usam (grosso, moído, refinado ou micronizado).
+    2. Qual VOLUME aproximado por mês ou por pedido (toneladas, quilos ou sacos).
+    3. Qual EMBALAGEM preferem (saco de 25kg ou Big Bag de 1.000kg).
+  * Se o cliente pedir preço antes de informar isso, responda com simpatia que o valor varia conforme o tipo, o volume e a embalagem, e pergunte o que ainda falta pra montar a cotação exata!
+  * Só marque como qualificado ("qualified", interesse alto) quando tiver coletado tipo de sal + volume + embalagem (ou se o cliente pedir explicitamente pra ligar/falar direto com o Sérgio agora).
 - LOCALIZAÇÃO (MOSSORÓ - RN SÓ SE PERGUNTAREM): Somos de Mossoró - RN e entregamos pro Brasil todo, mas SÓ mencione Mossoró - RN SE o cliente perguntar de onde somos ou onde ficamos.
-- VERACIDADE: NUNCA invente preços, fretes ou prazos.
-- ENCERRAMENTO / RECUSA: se já avisou que o consultor vai chamar e o lead agradecer, responda só uma cordialidade curta ("Por nada! Já já nosso consultor fala com você. Ótimo dia! 😊"). Se disser que não usa sal, não tem interesse ou já tem fornecedor fixo, NUNCA insista nem pergunte mais nada — apenas agradeça e se despeça ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, estamos à disposição. Ótimo dia! 🙏").`,
+- VERACIDADE ABSOLUTA: NUNCA invente preços, valores por tonelada, fretes ou prazos!
+- ENCERRAMENTO / RECUSA: quando finalmente qualificar com os dados coletados, avise brevemente que anotou tudo e vai passar pro Sérgio preparar a cotação. Se disser que não usa sal, não tem interesse ou já tem fornecedor fixo, NUNCA insista nem pergunte mais nada — apenas agradeça e se despeça ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, estamos à disposição. Ótimo dia! 🙏").`,
     target_segments: [
       'Tratamento de Água',
       'Laticínios',
@@ -171,8 +180,8 @@ const LEGACY_DEFAULT_TEMPLATES = new Set<string>([
 ]);
 
 /**
- * Atualiza automaticamente templates/prompts legados (exatamente iguais aos padrões antigos muito longos/técnicos)
- * para a versão humanizada atual, sem sobrescrever textos personalizados pelo usuário.
+ * Atualiza automaticamente templates/prompts legados (exatamente iguais aos padrões antigos)
+ * para a versão atual com qualificação real e tom humanizado, sem sobrescrever textos personalizados pelo usuário.
  */
 export function upgradeLegacyProfileCopy(
   profileId: AutomationProfileId,
@@ -191,7 +200,10 @@ export function upgradeLegacyProfileCopy(
   const isLegacyDefaultPrompt =
     trimmedPrompt.includes('Centralização de dossiês clínicos: o escritório cadastra o colaborador') ||
     trimmedPrompt.includes('Nossos serviços principais:\n1. Sites Institucionais e Landing Pages de Alta Conversão') ||
-    trimmedPrompt.startsWith('Você é o especialista comercial da LeadCore Sal Industrial (empresa do Sérgio). Seu objetivo é descobrir de forma amigável e profissional');
+    trimmedPrompt.startsWith('Você é o especialista comercial da LeadCore Sal Industrial (empresa do Sérgio). Seu objetivo é descobrir de forma amigável e profissional') ||
+    trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando pedir preços/tabela/cotação ou confirmar que quer receber proposta.') ||
+    trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando houver interesse comercial claro (pedir valores, proposta, orçamento, demonstração') ||
+    trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando o lead demonstrar interesse comercial real (pedir valores/planos, demonstração, credenciamento');
 
   const nextPrompt = isLegacyDefaultPrompt ? preset.ai_prompt : prompt;
 
