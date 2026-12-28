@@ -39,6 +39,7 @@ export async function scrapeSerpAPI(
   options?: {
     customQuery?: string;
     maxPages?: number;
+    skipAccountCheck?: boolean;
   }
 ): Promise<{ leads: Lead[]; credits?: number; renewalDate?: string }> {
   const apiKey = process.env.SERPAPI_KEY;
@@ -161,33 +162,35 @@ export async function scrapeSerpAPI(
 
   let credits: number | undefined;
   let renewalDate: string | undefined;
-  try {
-    const accountRes = await fetch(`https://serpapi.com/account.json?api_key=${apiKey}`);
-    if (accountRes.ok) {
-      const accountData = await accountRes.json();
-      credits = accountData.total_searches_left;
-      console.log(`[SerpAPI] Créditos restantes: ${credits}`);
+  if (!options?.skipAccountCheck) {
+    try {
+      const accountRes = await fetch(`https://serpapi.com/account.json?api_key=${apiKey}`);
+      if (accountRes.ok) {
+        const accountData = await accountRes.json();
+        credits = accountData.total_searches_left;
+        console.log(`[SerpAPI] Créditos restantes: ${credits}`);
 
-      const renewalDayStr = process.env.SERPAPI_RENEWAL_DAY;
-      if (renewalDayStr) {
-        const renewalDay = parseInt(renewalDayStr, 10);
-        const today = new Date();
-        const currentMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const nextRenewal = new Date(today.getFullYear(), today.getMonth(), renewalDay);
+        const renewalDayStr = process.env.SERPAPI_RENEWAL_DAY;
+        if (renewalDayStr) {
+          const renewalDay = parseInt(renewalDayStr, 10);
+          const today = new Date();
+          const currentMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          const nextRenewal = new Date(today.getFullYear(), today.getMonth(), renewalDay);
 
-        if (currentMidnight.getTime() >= nextRenewal.getTime()) {
-          nextRenewal.setMonth(nextRenewal.getMonth() + 1);
+          if (currentMidnight.getTime() >= nextRenewal.getTime()) {
+            nextRenewal.setMonth(nextRenewal.getMonth() + 1);
+          }
+
+          const diffTime = nextRenewal.getTime() - currentMidnight.getTime();
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          renewalDate = `em ${diffDays} dias (${nextRenewal.toLocaleDateString('pt-BR')})`;
+        } else {
+          renewalDate = 'Configure SERPAPI_RENEWAL_DAY no .env.local para ver os dias';
         }
-
-        const diffTime = nextRenewal.getTime() - currentMidnight.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        renewalDate = `em ${diffDays} dias (${nextRenewal.toLocaleDateString('pt-BR')})`;
-      } else {
-        renewalDate = 'Configure SERPAPI_RENEWAL_DAY no .env.local para ver os dias';
       }
+    } catch {
+      // Se falhar, não bloqueia
     }
-  } catch {
-    // Se falhar, não bloqueia
   }
 
   return { leads: validLeads, credits, renewalDate };

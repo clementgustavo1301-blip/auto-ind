@@ -132,6 +132,8 @@ export interface WhatsAppSendResponse {
   queue_position: number;
   message: string;
   error?: string;
+  bubbles_sent?: number;
+  partial_send?: boolean;
 }
 
 export interface WhatsAppStatusResponse {
@@ -271,7 +273,7 @@ async function waitForPhoneQueueIdle(phone: string, maxWaitMs = 20000): Promise<
     }
     await new Promise(r => setTimeout(r, 1500));
   }
-  return true;
+  return false;
 }
 
 /**
@@ -287,7 +289,8 @@ export async function sendWhatsAppHumanBubbles(
 
   if (bubbles.length <= 1) {
     const res = await sendWhatsAppMessage(options);
-    if (res.success || res.queued) {
+    const delivered = Boolean(res.success || res.queued);
+    if (delivered) {
       if (options.is_reply && initialSentToday !== null) {
         await updateWhatsAppConfig({ sent_today: initialSentToday }).catch(() => {});
       }
@@ -295,45 +298,89 @@ export async function sendWhatsAppHumanBubbles(
         await onBubbleSent(options.message, 0, 1).catch(() => {});
       }
     }
-    return res;
+    return {
+      ...res,
+      bubbles_sent: delivered ? 1 : 0,
+    };
   }
 
+  let bubblesSent = 0;
+  let lastSuccessResponse: WhatsAppSendResponse | null = null;
   let lastResponse: WhatsAppSendResponse = {
     success: true,
     queued: true,
     queue_id: '',
     queue_position: 1,
-    message: 'Balões humanizados enfileirados'
+    message: 'Balões humanizados enfileirados',
+    bubbles_sent: 0,
   };
 
   for (let i = 0; i < bubbles.length; i++) {
     const bubble = bubbles[i];
     if (i > 0) {
-      // Aguarda o celular enviar e liberar a anterior (até 35s para cobrir digitação humanizada longa)
+      // Aguarda o celular enviar e liberar o balão anterior (até 35s para cobrir digitação humanizada longa)
       await waitForPhoneQueueIdle(options.phone, 35000);
       // Garante que o 2º/3º balão do mesmo lead nunca seja barrado por limit_reached nem duplique o contador (1 Lead = 1 Disparo)
       if (initialSentToday !== null) {
         await updateWhatsAppConfig({ sent_today: initialSentToday }).catch(() => {});
       }
-      // Pausa humanizada entre a entrega de um balão e o próximo (5.5s a 6s para respeitar a trava do microserviço)
+      // Pausa humanizada entre a entrega de um balão e o próximo (5.5s a 6s para respeitar a trava de 5s do microserviço)
       await new Promise(r => setTimeout(r, 5500 + Math.random() * 500));
     }
 
-    const res = await sendWhatsAppMessage({
+    let res = await sendWhatsAppMessage({
       ...options,
       message: bubble,
       is_reply: i > 0 ? true : options.is_reply,
       skip_interval_check: true
     });
 
+    // Se o 2º balão bateu em colisão momentânea de fila/5s do microserviço Go, aguarda e retenta uma vez
+    if (
+      i > 0 &&
+      !res.success &&
+      !res.queued &&
+      /pendente|intervalo de 5s|rajada/i.test(`${res.message || ''} ${res.error || ''}`)
+    ) {
+      await waitForPhoneQueueIdle(options.phone, 15000);
+      await new Promise(r => setTimeout(r, 5800));
+      res = await sendWhatsAppMessage({
+        ...options,
+        message: bubble,
+        is_reply: true,
+        skip_interval_check: true
+      });
+    }
+
     if (res.success || res.queued) {
+      bubblesSent++;
+      lastSuccessResponse = { ...res, bubbles_sent: bubblesSent };
+      lastResponse = lastSuccessResponse;
       if (onBubbleSent) {
         await onBubbleSent(bubble, i, bubbles.length).catch(() => {});
       }
-      lastResponse = res;
     } else {
       console.warn(`[HumanBubbles] Falha ao enviar balão ${i + 1}/${bubbles.length}:`, res.message);
-      return res;
+      // CRÍTICO: se ao menos o 1º balão JÁ foi enviado/enfileirado ao cliente, NÃO reportar falha total
+      // (evita que a automação reverta o lead de volta para "Na fila" e faça disparo duplicado!)
+      if (bubblesSent > 0 && lastSuccessResponse) {
+        if (initialSentToday !== null) {
+          const targetSentToday = options.is_reply ? initialSentToday : initialSentToday + 1;
+          await updateWhatsAppConfig({ sent_today: targetSentToday }).catch(() => {});
+        }
+        return {
+          ...lastSuccessResponse,
+          success: true,
+          queued: true,
+          bubbles_sent: bubblesSent,
+          partial_send: true,
+          message: `${bubblesSent}/${bubbles.length} balões enviados (balão ${i + 1} não enfileirado: ${res.message || res.error || 'erro temporário'}).`,
+        };
+      }
+      return {
+        ...res,
+        bubbles_sent: 0,
+      };
     }
   }
 
@@ -343,7 +390,10 @@ export async function sendWhatsAppHumanBubbles(
     await updateWhatsAppConfig({ sent_today: targetSentToday }).catch(() => {});
   }
 
-  return lastResponse;
+  return {
+    ...lastResponse,
+    bubbles_sent: bubblesSent,
+  };
 }
 
 /**

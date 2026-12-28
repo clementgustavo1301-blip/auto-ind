@@ -30,9 +30,8 @@ export async function GET(request: Request) {
     await syncInboundWhatsAppMessages().catch(() => 0);
     await checkAndDisqualifyInactiveLeads().catch(() => 0);
 
-    const [settings, metrics, leads, logs, waQueue, waStatus, qualifiedAlerts, , persistedTyping] = await Promise.all([
+    const [settings, leads, logs, waQueue, waStatus, qualifiedAlerts, , persistedTyping] = await Promise.all([
       getAutomationSettings(),
-      getAutomationMetrics(),
       getAutomationLeads(),
       getAutomationLogs(40),
       getWhatsAppQueue().catch(() => []),
@@ -41,6 +40,7 @@ export async function GET(request: Request) {
       loadPersistedDispatchSchedule().catch(() => null),
       loadPersistedCurrentlyTyping().catch(() => null)
     ]);
+    const metrics = await getAutomationMetrics(leads);
 
     // Garante estritamente 1 Lead = 1 Disparo: a métrica reflete os leads reais trabalhados hoje
     const effectiveDispatchedToday = metrics?.dispatchedToday || 0;

@@ -2192,10 +2192,23 @@ export async function processIncomingWhatsAppMessage(
     return { success: true, replied: false };
   }
 
-  // Se o lead ainda está pendente (nunca foi disparado), não deve responder como se estivesse em conversa ativa
+  // Se o lead ainda está como 'pending', verifica se já houve disparo/mensagem outbound (ou simulação manual) antes de ignorar
   if (lead.status === 'pending') {
-    console.log(`[AI SDR] ⚠️ Lead ${lead.company_name} (${lead.phone}) ainda está como 'pending' na fila. Mensagem ignorada.`);
-    return { success: true, replied: false };
+    const existingForPending = await getAutomationMessages(lead.phone);
+    const hasOutboundContact = Boolean(
+      lead.dispatched_at || existingForPending.some(m => m.direction === 'outbound')
+    );
+    if (!hasOutboundContact && !meta?.simulated) {
+      console.log(`[AI SDR] ⚠️ Lead ${lead.company_name} (${lead.phone}) ainda está como 'pending' na fila (sem disparo prévio). Mensagem ignorada.`);
+      return { success: true, replied: false };
+    }
+    const firstOutboundAt =
+      lead.dispatched_at ||
+      existingForPending.find(m => m.direction === 'outbound')?.created_at ||
+      new Date().toISOString();
+    lead.status = 'sent';
+    lead.dispatched_at = firstOutboundAt;
+    await updateAutomationLead(lead.phone, { status: 'sent', dispatched_at: firstOutboundAt }, lead.id);
   }
 
   const canonicalDigits = cleanPhoneDigits(lead.phone) || cleanIncoming;
@@ -2238,12 +2251,13 @@ export async function processIncomingWhatsAppMessage(
   // 5. Se o operador humano já assumiu a conversa, a IA NÃO deve responder automaticamente
   if (lead.human_takeover) {
     await addAutomationMessage(targetPhone, 'inbound', 'lead', trimmedText, { skipDedup: Boolean(meta?.simulated) });
+    const nextStatus = lead.status === 'qualified' ? 'qualified' : 'chatting';
     await updateAutomationLead(targetPhone, {
       last_reply_at: nowIso,
-      status: lead.status === 'qualified' ? 'qualified' : 'chatting'
-    });
+      status: nextStatus
+    }, lead.id);
     await addAutomationLog('reply', `💬 Resposta recebida de ${lead.company_name} (Operador no controle - IA não respondeu): "${trimmedText}"`, targetPhone);
-    return { success: true, replied: false, lead };
+    return { success: true, replied: false, lead: { ...lead, status: nextStatus, last_reply_at: nowIso } };
   }
 
   // 6. 🛡️ Se o contato JÁ ESTÁ desqualificado, a IA NÃO deve enviar novas mensagens
@@ -2255,7 +2269,7 @@ export async function processIncomingWhatsAppMessage(
       await addAutomationMessage(targetPhone, 'inbound', 'lead', trimmedText, { skipDedup: Boolean(meta?.simulated) });
       await updateAutomationLead(targetPhone, {
         last_reply_at: nowIso
-      });
+      }, lead.id);
       await addAutomationLog('reply', `💬 Mensagem de contato desqualificado (${lead.company_name}): "${trimmedText.slice(0, 80)}" (IA não responde contatos desqualificados)`, targetPhone);
       return { success: true, replied: false, lead };
     }
@@ -2271,25 +2285,41 @@ export async function processIncomingWhatsAppMessage(
   });
 
   const currentLead: AutomationLead = lead;
+
+  // Transição imediata do funil: assim que um lead "Disparado" ('sent') responde, já move para "Em conversa" ('chatting')!
+  if (currentLead.status === 'sent' || currentLead.status === 'no_reply') {
+    currentLead.status = 'chatting';
+    currentLead.last_reply_at = nowIso;
+    await updateAutomationLead(
+      targetPhone,
+      {
+        status: 'chatting',
+        last_reply_at: nowIso
+      },
+      currentLead.id
+    );
+  }
+
   const settings = await getAutomationSettings();
   const activeProfile = resolveAutomationProfileId(settings.profile);
 
   // 0. Se o robô estiver pausado pelo operador (is_active: false), a IA NÃO envia mensagens automáticas!
   if (!settings.is_active) {
     console.log(`[AI SDR] ⏸️ Robô pausado pelo operador. Mensagem de ${currentLead.company_name} salva no chat, mas a IA NÃO responde em modo pausa.`);
+    const nextPausedStatus = currentLead.status === 'qualified' ? 'qualified' : 'chatting';
     await updateAutomationLead(targetPhone, {
       last_reply_at: nowIso,
-      status: 'chatting'
-    });
+      status: nextPausedStatus
+    }, currentLead.id);
     await addAutomationLog(
       'reply',
-      `💬 Resposta recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}" (Robô Pausado - IA em repouso)`,
+      `💬 Resposta recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}" (Robô Pausado - movido para Em conversa)`,
       targetPhone
     );
     return {
       success: true,
       replied: false,
-      lead: { ...currentLead, status: 'chatting', last_reply_at: nowIso }
+      lead: { ...currentLead, status: nextPausedStatus, last_reply_at: nowIso }
     };
   }
 
@@ -2298,6 +2328,7 @@ export async function processIncomingWhatsAppMessage(
   // 0.1 Se o lead já é qualificado ou está em human_takeover, a IA NÃO responde nada!
   if (currentLead.status === 'qualified' || currentLead.human_takeover) {
     console.log(`[AI SDR] Lead ${currentLead.company_name} (${targetPhone}) já está QUALIFICADO. IA em silêncio absoluto.`);
+    await updateAutomationLead(targetPhone, { last_reply_at: nowIso }, currentLead.id);
     await addAutomationLog(
       'reply',
       `💬 Mensagem recebida de ${currentLead.company_name} (${targetPhone}): "${trimmedText.slice(0, 80)}" (Lead qualificado - Atendimento exclusivo humano)`,
@@ -2360,7 +2391,7 @@ export async function processIncomingWhatsAppMessage(
       human_takeover: true,
       qualification_notes: analysis.notes || `[QUENTE] Qualificado: "${trimmedText.slice(0, 100)}"`,
       last_reply_at: nowIso
-    });
+    }, currentLead.id);
 
     const consultantLabel = activeProfile === 'sergio' ? 'Sérgio' : 'Gustavo';
     await notifyLeadQualified(
@@ -2454,7 +2485,7 @@ export async function processIncomingWhatsAppMessage(
     interest_level: analysis.interestLevel,
     qualification_notes: analysis.notes,
     last_reply_at: nowIso
-  });
+  }, currentLead.id);
 
   await addAutomationLog(
     'reply',

@@ -72,6 +72,7 @@ export async function PATCH(request: Request) {
       interest_level: InterestLevel;
       human_takeover: boolean;
       qualification_notes: string;
+      dispatched_at: string;
     }> = {};
 
     if (status !== undefined) {
@@ -79,6 +80,9 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Status inválido.' }, { status: 400 });
       }
       updates.status = status;
+      if (status === 'sent' && !target.dispatched_at) {
+        updates.dispatched_at = new Date().toISOString();
+      }
     }
 
     if (interest_level !== undefined) {
@@ -92,8 +96,8 @@ export async function PATCH(request: Request) {
       updates.human_takeover = human_takeover;
     } else if (updates.status === 'qualified') {
       updates.human_takeover = true;
-    } else if (updates.status === 'chatting' && target.status === 'qualified') {
-      // Se o operador rebaixou de Qualificado para Em conversa, devolve controle para a IA se desejado
+    } else if ((updates.status === 'chatting' || updates.status === 'sent') && target.status === 'qualified') {
+      // Se o operador rebaixou de Qualificado para Em conversa/Disparado, devolve controle para a IA se desejado
       updates.human_takeover = false;
     }
 
@@ -105,7 +109,7 @@ export async function PATCH(request: Request) {
       updates.qualification_notes = `[MANUAL · ${statusLabel.toUpperCase()} / ${interestLabel.toUpperCase()}] Classificação ajustada pelo operador.`;
     }
 
-    const ok = await updateAutomationLead(target.phone, updates);
+    const ok = await updateAutomationLead(target.phone, updates, target.id);
     if (!ok) {
       return NextResponse.json(
         { error: 'Não foi possível atualizar a classificação do lead.' },

@@ -102,6 +102,7 @@ export interface AutomationMetrics {
   qualifiedToday: number;
   disqualifiedToday: number;
   pendingInQueue: number;
+  sentAwaitingReply?: number;
   totalInPipeline: number;
 }
 

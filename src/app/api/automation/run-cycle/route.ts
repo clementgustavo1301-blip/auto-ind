@@ -15,17 +15,19 @@ export async function POST(request: Request) {
 
     let force = false;
     let skipSearch = false;
+    let mineOnly = false;
     let targetLeadId: string | undefined = undefined;
     try {
       const body = await request.json();
       force = Boolean(body?.force);
       skipSearch = Boolean(body?.skipSearch);
+      mineOnly = Boolean(body?.mineOnly);
       targetLeadId = body?.targetLeadId;
     } catch {
       // Body vazio, force = false
     }
 
-    const result = await runAutomationCycle({ force, skipSearch, targetLeadId });
+    const result = await runAutomationCycle({ force, skipSearch, targetLeadId, mineOnly });
     return NextResponse.json(result, {
       headers: { 'Cache-Control': 'no-store' }
     });

@@ -11,7 +11,7 @@ import {
   InterestLevel
 } from '@/types';
 import { scrapeSerpAPI } from './outscraper';
-import { filterLeadsWithWhatsApp, toDialablePhone, isSamePhone, cleanPhoneDigits, formatPhoneDisplay, isWhatsAppGroup } from './phone';
+import { filterLeadsWithWhatsApp, isLikelyMobilePhone, toDialablePhone, isSamePhone, cleanPhoneDigits, formatPhoneDisplay, isWhatsAppGroup } from './phone';
 import { 
   isBlacklistedPhone, 
   addPhoneToBlacklist, 
@@ -497,9 +497,172 @@ export async function getAutomationLogs(limit = 40): Promise<AutomationLog[]> {
 }
 
 /**
+ * Gera variações seguras de formato de telefone para consultas `.in()` no Supabase
+ * (evita erros de sintaxe do PostgREST `.or()` com parênteses, espaços ou sinais de +).
+ */
+export function buildPhoneQueryVariants(phone: string): string[] {
+  const variants = new Set<string>();
+  const raw = (phone || '').trim();
+  if (raw) variants.add(raw);
+
+  const normalized = toDialablePhone(raw);
+  if (normalized) variants.add(normalized);
+
+  const digits = cleanPhoneDigits(raw);
+  if (digits) {
+    variants.add(digits);
+    variants.add(`+${digits}`);
+
+    const without55 = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
+    if (without55.length === 10 || without55.length === 11) {
+      const ddd = without55.slice(0, 2);
+      const rest = without55.slice(2);
+      variants.add(without55);
+      variants.add(`55${without55}`);
+      variants.add(`+55${without55}`);
+
+      if (rest.length === 9 && rest.startsWith('9')) {
+        const no9 = `${ddd}${rest.slice(1)}`;
+        variants.add(no9);
+        variants.add(`55${no9}`);
+        variants.add(`+55${no9}`);
+      } else if (rest.length === 8) {
+        const with9 = `${ddd}9${rest}`;
+        variants.add(with9);
+        variants.add(`55${with9}`);
+        variants.add(`+55${with9}`);
+      }
+    }
+  }
+
+  return Array.from(variants).filter(Boolean);
+}
+
+/**
+ * Reconcilia leads marcados como 'pending' que já possuem disparo ou histórico de mensagens
+ * (impede que um lead já disparado permaneça preso em "Na fila").
+ */
+async function reconcilePendingLeads(
+  leadsList: AutomationLead[],
+  forceReconcile = false
+): Promise<AutomationLead[]> {
+  const pendingLeads = leadsList.filter(l => l.status === 'pending');
+  if (pendingLeads.length === 0) return leadsList;
+
+  const updatesToPersist: Array<{ lead: AutomationLead; patch: Partial<AutomationLead> }> = [];
+
+  // 1. Reconciliação imediata por campos já presentes no lead (last_reply_at / dispatched_at)
+  const stillPending: AutomationLead[] = [];
+  for (const lead of pendingLeads) {
+    if (lead.last_reply_at) {
+      const patch: Partial<AutomationLead> = {
+        status: 'chatting',
+        dispatched_at: lead.dispatched_at || lead.created_at
+      };
+      lead.status = 'chatting';
+      lead.dispatched_at = patch.dispatched_at;
+      updatesToPersist.push({ lead, patch });
+    } else if (lead.dispatched_at) {
+      const patch: Partial<AutomationLead> = {
+        status: 'sent',
+        dispatched_at: lead.dispatched_at
+      };
+      lead.status = 'sent';
+      updatesToPersist.push({ lead, patch });
+    } else {
+      stillPending.push(lead);
+    }
+  }
+
+  // 2. Reconciliação com histórico de mensagens (memória + consulta em lote no Supabase com throttle de 6s)
+  if (stillPending.length > 0) {
+    const recentMsgs: Array<{ lead_phone: string; direction: string; created_at: string }> =
+      inMemoryMessages.map(m => ({
+        lead_phone: m.lead_phone,
+        direction: m.direction,
+        created_at: m.created_at
+      }));
+
+    const lastCheckAt = Number(gState.__lastPendingMsgReconcileAt || 0);
+    if (supabase && (forceReconcile || Date.now() - lastCheckAt >= 6000)) {
+      gState.__lastPendingMsgReconcileAt = Date.now();
+      try {
+        const phoneVariants = Array.from(
+          new Set(stillPending.slice(0, 80).flatMap(l => buildPhoneQueryVariants(l.phone)))
+        );
+        if (phoneVariants.length > 0) {
+          const { data: dbMsgs } = await supabase
+            .from('automation_messages')
+            .select('lead_phone, direction, created_at')
+            .in('lead_phone', phoneVariants)
+            .order('created_at', { ascending: true })
+            .limit(400);
+
+          if (Array.isArray(dbMsgs)) {
+            for (const m of dbMsgs) {
+              if (m?.lead_phone) {
+                recentMsgs.push({
+                  lead_phone: String(m.lead_phone),
+                  direction: String(m.direction || ''),
+                  created_at: String(m.created_at || new Date().toISOString())
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback silencioso para memória
+      }
+    }
+
+    if (recentMsgs.length > 0) {
+      for (const lead of stillPending) {
+        const leadMsgs = recentMsgs.filter(m => isSamePhone(m.lead_phone, lead.phone));
+        if (leadMsgs.length === 0) continue;
+
+        const inboundMsgs = leadMsgs.filter(m => m.direction === 'inbound');
+        const outboundMsgs = leadMsgs.filter(m => m.direction === 'outbound');
+
+        if (inboundMsgs.length > 0) {
+          const lastIn = inboundMsgs[inboundMsgs.length - 1];
+          const firstOut = outboundMsgs[0];
+          const patch: Partial<AutomationLead> = {
+            status: 'chatting',
+            last_reply_at: lastIn.created_at,
+            dispatched_at: firstOut?.created_at || lead.created_at
+          };
+          lead.status = 'chatting';
+          lead.last_reply_at = patch.last_reply_at;
+          lead.dispatched_at = patch.dispatched_at;
+          updatesToPersist.push({ lead, patch });
+        } else if (outboundMsgs.length > 0) {
+          const firstOut = outboundMsgs[0];
+          const patch: Partial<AutomationLead> = {
+            status: 'sent',
+            dispatched_at: firstOut.created_at
+          };
+          lead.status = 'sent';
+          lead.dispatched_at = patch.dispatched_at;
+          updatesToPersist.push({ lead, patch });
+        }
+      }
+    }
+  }
+
+  // Persiste correções no banco em paralelo (sem bloquear caso alguma falhe)
+  if (updatesToPersist.length > 0) {
+    await Promise.allSettled(
+      updatesToPersist.map(({ lead, patch }) => updateAutomationLead(lead.phone, patch, lead.id))
+    );
+  }
+
+  return leadsList;
+}
+
+/**
  * Obtém os leads do pipeline da automação
  */
-export async function getAutomationLeads(): Promise<AutomationLead[]> {
+export async function getAutomationLeads(options?: { forceReconcile?: boolean }): Promise<AutomationLead[]> {
   if (supabase) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
@@ -515,13 +678,18 @@ export async function getAutomationLeads(): Promise<AutomationLead[]> {
             .map(l => {
               const digits = cleanPhoneDigits(l.phone);
               const prev = existingMap.get(digits);
-              // Preserva dispatched_at mesmo se a tabela do Supabase ainda não tiver a coluna
-              const effectiveDispatchedAt = l.dispatched_at || prev?.dispatched_at || (l.status !== 'pending' ? (prev?.dispatched_at || (l as any).updated_at || l.created_at) : undefined);
+              // Só preserva prev.dispatched_at quando o lead JÁ saiu de 'pending' (evita vazar timestamp antigo em lead pendente)
+              const effectiveDispatchedAt =
+                l.dispatched_at ||
+                (l.status !== 'pending'
+                  ? (prev?.dispatched_at || (l as any).updated_at || l.created_at)
+                  : undefined);
               return {
                 ...l,
                 dispatched_at: effectiveDispatchedAt
               };
             });
+          await reconcilePendingLeads(inMemoryLeads, Boolean(options?.forceReconcile));
           return inMemoryLeads;
         }
       } catch {
@@ -529,7 +697,9 @@ export async function getAutomationLeads(): Promise<AutomationLead[]> {
       }
     }
   }
-  return inMemoryLeads.filter(l => !isBlacklistedPhone(l.phone) && !isWhatsAppGroup(l.phone));
+  const filtered = inMemoryLeads.filter(l => !isBlacklistedPhone(l.phone) && !isWhatsAppGroup(l.phone));
+  await reconcilePendingLeads(filtered, Boolean(options?.forceReconcile));
+  return filtered;
 }
 
 /**
@@ -814,77 +984,106 @@ export async function recordDispatchSchedule(
 }
 
 /**
- * Atualiza o status ou dados de um lead da automação com busca inteligente por telefone
+ * Executa update em uma linha de automation_leads com fallback automático caso a coluna dispatched_at ainda não exista no schema
  */
-export async function updateAutomationLead(
-  phone: string, 
+async function performLeadRowUpdate(
+  column: 'id' | 'phone',
+  value: string,
   updates: Partial<AutomationLead>
 ): Promise<boolean> {
-  const normalizedPhone = toDialablePhone(phone);
-  
-  // Atualiza em memória local
-  const index = inMemoryLeads.findIndex(l => isSamePhone(l.phone, phone));
-  if (index >= 0) {
-    inMemoryLeads[index] = { ...inMemoryLeads[index], ...updates };
+  if (!supabase) return true;
+  let { error } = await supabase
+    .from('automation_leads')
+    .update(updates)
+    .eq(column, value);
+
+  if (error && 'dispatched_at' in updates) {
+    const { dispatched_at: _omit, ...safeUpdates } = updates as Record<string, unknown>;
+    void _omit;
+    const retry = await supabase
+      .from('automation_leads')
+      .update(safeUpdates)
+      .eq(column, value);
+    error = retry.error;
   }
+
+  if (error) {
+    console.warn(`[Automation] Erro ao atualizar lead (${column}=${value}):`, error.message);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Atualiza o status ou dados de um lead da automação com busca determinística por ID ou variantes seguras de telefone
+ */
+export async function updateAutomationLead(
+  phone: string,
+  updates: Partial<AutomationLead>,
+  leadId?: string
+): Promise<boolean> {
+  const normalizedPhone = toDialablePhone(phone);
+
+  // Atualiza em memória local (por ID ou telefone equivalente)
+  let updatedLocal = false;
+  for (let i = 0; i < inMemoryLeads.length; i++) {
+    const l = inMemoryLeads[i];
+    if ((leadId && l.id === leadId) || (phone && isSamePhone(l.phone, phone))) {
+      inMemoryLeads[i] = { ...l, ...updates };
+      updatedLocal = true;
+    }
+  }
+  void updatedLocal;
 
   if (supabase) {
     try {
-      // 1. Tenta localizar por correspondência exata ou variações
-      const digits = cleanPhoneDigits(phone);
-      const { data: matched } = await supabase
-        .from('automation_leads')
-        .select('id, phone')
-        .or(`phone.eq.${normalizedPhone},phone.eq.${phone},phone.eq.+${digits},phone.eq.${digits}`)
-        .limit(1);
-
-      if (matched && matched.length > 0) {
-        let { error } = await supabase
+      // 0. Atualização direta por chave primária ID (100% determinística, imune a formato de telefone e limites de tabela)
+      if (leadId) {
+        const { data: existingById } = await supabase
           .from('automation_leads')
-          .update(updates)
-          .eq('id', matched[0].id);
+          .select('id')
+          .eq('id', leadId)
+          .maybeSingle();
 
-        if (error && (updates as any).dispatched_at) {
-          const { dispatched_at, ...safeUpdates } = updates as any;
-          const retry = await supabase
-            .from('automation_leads')
-            .update(safeUpdates)
-            .eq('id', matched[0].id);
-          error = retry.error;
+        if (existingById?.id) {
+          return await performLeadRowUpdate('id', existingById.id, updates);
         }
-        return !error;
       }
 
-      // 2. Se não encontrou por ID, tenta buscar todos e usar isSamePhone
+      // 1. Localiza via `.in()` com todas as variações seguras de formato do telefone
+      const phoneVariants = buildPhoneQueryVariants(phone);
+      if (phoneVariants.length > 0) {
+        const { data: matched } = await supabase
+          .from('automation_leads')
+          .select('id, phone')
+          .in('phone', phoneVariants)
+          .limit(5);
+
+        if (matched && matched.length > 0) {
+          const results = await Promise.all(
+            matched.map(row => performLeadRowUpdate('id', row.id, updates))
+          );
+          return results.some(Boolean);
+        }
+      }
+
+      // 2. Fallback: busca os 1000 leads mais recentes e compara com isSamePhone (DDD + 8 dígitos finais)
       const { data: allLeads } = await supabase
         .from('automation_leads')
         .select('id, phone')
-        .limit(150);
+        .order('created_at', { ascending: false })
+        .limit(1000);
 
       const found = (allLeads || []).find(l => isSamePhone(l.phone, phone));
       if (found) {
-        let { error } = await supabase
-          .from('automation_leads')
-          .update(updates)
-          .eq('id', found.id);
-
-        if (error && (updates as any).dispatched_at) {
-          const { dispatched_at, ...safeUpdates } = updates as any;
-          const retry = await supabase
-            .from('automation_leads')
-            .update(safeUpdates)
-            .eq('id', found.id);
-          error = retry.error;
-        }
-        return !error;
+        return await performLeadRowUpdate('id', found.id, updates);
       }
 
-      // 3. Fallback: update direto pela string normalizada
-      const { error } = await supabase
-        .from('automation_leads')
-        .update(updates)
-        .eq('phone', normalizedPhone);
-      return !error;
+      // 3. Fallback final: update direto pela string normalizada
+      if (normalizedPhone) {
+        return await performLeadRowUpdate('phone', normalizedPhone, updates);
+      }
+      return false;
     } catch (e) {
       console.warn('[Automation] Falha ao atualizar lead no Supabase:', e);
       return false;
@@ -970,11 +1169,12 @@ export async function deleteAutomationLead(options: { id?: string; phone?: strin
           }
         }
 
-        // Defesa em profundidade adicional
-        const digits = cleanPhoneDigits(targetPhone);
-        const normalized = toDialablePhone(targetPhone);
-        await supabase.from('automation_leads').delete().or(`phone.eq.${targetPhone},phone.eq.${normalized},phone.eq.+${digits},phone.eq.${digits}`);
-        await supabase.from('automation_messages').delete().or(`lead_phone.eq.${targetPhone},lead_phone.eq.${normalized},lead_phone.eq.+${digits},lead_phone.eq.${digits}`);
+        // Defesa em profundidade adicional usando `.in()` seguro
+        const variants = buildPhoneQueryVariants(targetPhone);
+        if (variants.length > 0) {
+          await supabase.from('automation_leads').delete().in('phone', variants);
+          await supabase.from('automation_messages').delete().in('lead_phone', variants);
+        }
       }
     } catch (e) {
       console.warn('[Automation] Erro ao excluir lead no Supabase:', e);
@@ -1039,7 +1239,7 @@ export async function checkAndDisqualifyInactiveLeads(): Promise<number> {
         status: 'disqualified',
         interest_level: 'none',
         qualification_notes: `Desqualificado automaticamente: parou de responder há ${hoursInactive}h.`
-      });
+      }, lead.id);
 
       await addAutomationLog(
         'disqualified',
@@ -1160,13 +1360,15 @@ export async function addAutomationMessage(
     // 2. Checagem no Supabase (impede duplicação entre instâncias serverless concorrentes na Vercel)
     if (supabase) {
       try {
-        const digits = cleanPhoneDigits(leadPhone);
-        const { data: recentDb } = await supabase
-          .from('automation_messages')
-          .select('*')
-          .or(`lead_phone.eq.${normalizedPhone},lead_phone.eq.${leadPhone},lead_phone.eq.+${digits},lead_phone.eq.${digits}`)
-          .order('created_at', { ascending: false })
-          .limit(6);
+        const phoneVariants = buildPhoneQueryVariants(leadPhone);
+        const { data: recentDb } = phoneVariants.length > 0
+          ? await supabase
+              .from('automation_messages')
+              .select('*')
+              .in('lead_phone', phoneVariants)
+              .order('created_at', { ascending: false })
+              .limit(6)
+          : { data: null };
 
         if (Array.isArray(recentDb) && recentDb.length > 0) {
           const rows = recentDb as AutomationMessage[];
@@ -1232,17 +1434,16 @@ export async function addAutomationMessage(
  * Obtém mensagens trocadas com um lead específico (já deduplicadas cronologicamente)
  */
 export async function getAutomationMessages(leadPhone: string): Promise<AutomationMessage[]> {
-  const normalizedPhone = toDialablePhone(leadPhone);
-
   if (supabase) {
     try {
-      // Busca mensagens usando variantes do telefone
-      const digits = cleanPhoneDigits(leadPhone);
-      const { data, error } = await supabase
-        .from('automation_messages')
-        .select('*')
-        .or(`lead_phone.eq.${normalizedPhone},lead_phone.eq.${leadPhone},lead_phone.eq.+${digits},lead_phone.eq.${digits}`)
-        .order('created_at', { ascending: true });
+      const phoneVariants = buildPhoneQueryVariants(leadPhone);
+      const { data, error } = phoneVariants.length > 0
+        ? await supabase
+            .from('automation_messages')
+            .select('*')
+            .in('lead_phone', phoneVariants)
+            .order('created_at', { ascending: true })
+        : { data: null, error: null };
 
       if (!error && data && data.length > 0) {
         return deduplicateMessageThread(data as AutomationMessage[]);
@@ -1421,13 +1622,11 @@ export function calculateNextDispatchSchedule(
     };
   }
 
-  // 4. Limite Diário Atingido (Disparos completos OU cota de mineração diária esgotada com fila vazia)
-  const dailyTarget = settings.daily_limit || 10;
-  if (metrics.dispatchedToday >= dailyTarget || (pendingLeads.length === 0 && metrics.minedToday >= dailyTarget)) {
+  // 4. Limite Diário Atingido (somente quando os disparos de hoje atingiram a meta diária)
+  const dailyTarget = Math.max(1, Number(settings.daily_limit) || 10);
+  if (metrics.dispatchedToday >= dailyTarget) {
     const { diffSec, scheduledIso } = getSecondsUntilNextBrazilHour(settings.start_hour, true);
-    const reasonText = metrics.dispatchedToday >= dailyTarget
-      ? `Meta diária de ${dailyTarget} disparos atingida hoje (${metrics.dispatchedToday}/${dailyTarget}). Os ${pendingLeads.length} leads restantes na fila ficam para amanhã às ${settings.start_hour}.`
-      : `Cota diária de ${dailyTarget} leads minerados já atingida hoje (${metrics.minedToday}/${dailyTarget}). Fila vazia. Próxima mineração amanhã às ${settings.start_hour}.`;
+    const reasonText = `Meta diária de ${dailyTarget} disparos atingida hoje (${metrics.dispatchedToday}/${dailyTarget}). Os ${pendingLeads.length} leads na fila ficam reservados para amanhã às ${settings.start_hour}.`;
 
     return {
       status: 'limit_reached',
@@ -1522,9 +1721,7 @@ export function calculateNextDispatchSchedule(
 
   // 6. Fila Vazia (intervalo já cumprido -> verifica necessidade de mineração para completar a meta diária)
   if (pendingLeads.length === 0) {
-    const remainingMiningQuota = Math.max(0, dailyTarget - metrics.minedToday);
-    const deficitForToday = Math.max(0, dailyTarget - metrics.dispatchedToday);
-    const neededToMine = Math.min(deficitForToday, remainingMiningQuota);
+    const neededToMine = Math.max(0, dailyTarget - metrics.dispatchedToday);
 
     if (neededToMine > 0) {
       return {
@@ -1532,7 +1729,7 @@ export function calculateNextDispatchSchedule(
         scheduled_at: now.toISOString(),
         formatted_time: 'Minerando leads...',
         countdown_seconds: 0,
-        reason: `Fila de leads vazia. O robô minerará exatamente ${neededToMine} leads no Google para completar a meta diária de ${dailyTarget}/dia.`,
+        reason: `Fila de leads vazia. O robô minerará ${neededToMine} leads no Google para completar a meta diária de ${dailyTarget}/dia.`,
         is_window_active: true,
         next_lead: null,
         currently_typing: null
@@ -1556,50 +1753,60 @@ export function calculateNextDispatchSchedule(
 /**
  * Calcula as métricas consolidadas de hoje no fuso de Brasília (garantindo precisão em nuvem/Vercel e local)
  */
-export async function getAutomationMetrics(): Promise<AutomationMetrics> {
-  const leads = await getAutomationLeads();
+export async function getAutomationMetrics(preloadedLeads?: AutomationLead[]): Promise<AutomationMetrics> {
+  const leads = preloadedLeads ?? (await getAutomationLeads());
   const todayStr = getBrazilDateParts().dateStr;
 
   const minedToday = leads.filter(l => isSameBrazilDay(l.created_at, todayStr)).length;
 
-  // Conjunto único de telefones de leads que foram disparados hoje (1 Lead = 1 Disparo)
+  // Conjunto único de telefones de leads que foram efetivamente disparados hoje (1 Lead = 1 Disparo)
   // Permanece contabilizado como disparo mesmo que o lead responda (status: 'chatting') ou seja qualificado ('qualified')
   const dispatchedPhones = new Set<string>();
+  const currentlyPendingPhones = new Set<string>(
+    leads
+      .filter(l => l.status === 'pending' && !l.dispatched_at)
+      .map(l => cleanPhoneDigits(l.phone))
+  );
 
-  // 1. Leads com dispatched_at registrado para hoje (qualquer status exceto pending)
+  // 1. Leads com dispatched_at registrado para hoje (que já saíram de 'pending')
   for (const l of leads) {
-    if (l.dispatched_at && isSameBrazilDay(l.dispatched_at, todayStr)) {
+    if (l.status !== 'pending' && l.dispatched_at && isSameBrazilDay(l.dispatched_at, todayStr)) {
       dispatchedPhones.add(cleanPhoneDigits(l.phone));
     }
   }
 
-  // 2. Leads que saíram da fila (não estão mais pendentes) e tiveram atividade/criação/resposta hoje
+  // 2. Fallback para schemas sem coluna dispatched_at: apenas leads não-pendentes e não-desqualificados criados hoje
   for (const l of leads) {
-    if (l.status !== 'pending') {
-      const createdToday = isSameBrazilDay(l.created_at, todayStr);
-      const repliedToday = l.last_reply_at && isSameBrazilDay(l.last_reply_at, todayStr);
-      const updatedToday = (l as any).updated_at && isSameBrazilDay((l as any).updated_at, todayStr);
-      if (l.dispatched_at) {
-        if (isSameBrazilDay(l.dispatched_at, todayStr)) {
-          dispatchedPhones.add(cleanPhoneDigits(l.phone));
-        }
-      } else if (createdToday || repliedToday || updatedToday) {
+    if (l.status !== 'pending' && l.status !== 'disqualified' && !l.dispatched_at) {
+      if (isSameBrazilDay(l.created_at, todayStr)) {
         dispatchedPhones.add(cleanPhoneDigits(l.phone));
       }
     }
   }
 
-  // 3. Global set em memória de disparos realizados no processo
+  // 3. Global set em memória de disparos confirmados no processo (nunca conta leads revertidos para 'pending')
   if (gAuto.__dispatchedTodayDate === todayStr && gAuto.__dispatchedTodayPhones instanceof Set) {
     for (const phone of gAuto.__dispatchedTodayPhones) {
-      if (phone) dispatchedPhones.add(cleanPhoneDigits(phone));
+      const digits = phone ? cleanPhoneDigits(phone) : '';
+      if (digits && !currentlyPendingPhones.has(digits)) {
+        dispatchedPhones.add(digits);
+      }
     }
   }
 
-  // 4. Logs de disparo registrados hoje
+  // 4. Logs de disparo inicial efetivamente confirmado hoje (ignora logs pré-envio 'Enviando disparo' e leads revertidos para 'pending')
   for (const log of inMemoryLogs) {
-    if (log.event_type === 'dispatch' && log.lead_phone && isSameBrazilDay(log.created_at, todayStr)) {
-      dispatchedPhones.add(cleanPhoneDigits(log.lead_phone));
+    if (
+      log.event_type === 'dispatch' &&
+      log.lead_phone &&
+      !log.details.includes('IA SDR enviou') &&
+      !log.details.includes('Enviando disparo') &&
+      isSameBrazilDay(log.created_at, todayStr)
+    ) {
+      const digits = cleanPhoneDigits(log.lead_phone);
+      if (digits && !currentlyPendingPhones.has(digits)) {
+        dispatchedPhones.add(digits);
+      }
     }
   }
 
@@ -1615,6 +1822,13 @@ export async function getAutomationMetrics(): Promise<AutomationMetrics> {
   const qualifiedToday = leads.filter(l => l.status === 'qualified' || l.interest_level === 'high').length;
   const disqualifiedToday = leads.filter(l => l.status === 'disqualified' || l.interest_level === 'none').length;
   const pendingInQueue = leads.filter(l => l.status === 'pending').length;
+  const sentAwaitingReply = leads.filter(
+    l =>
+      l.status === 'sent' &&
+      !l.last_reply_at &&
+      l.interest_level !== 'high' &&
+      l.interest_level !== 'none'
+  ).length;
 
   return {
     minedToday,
@@ -1623,6 +1837,7 @@ export async function getAutomationMetrics(): Promise<AutomationMetrics> {
     qualifiedToday,
     disqualifiedToday,
     pendingInQueue,
+    sentAwaitingReply,
     totalInPipeline: leads.length
   };
 }
@@ -1644,23 +1859,30 @@ export function formatInitialMessage(template: string, lead: AutomationLead): st
 
 const gAuto = globalThis as any;
 
+export interface AutomationCycleResult {
+  executed: boolean;
+  actionTaken?: 'searched_and_dispatched' | 'searched_only' | 'dispatched_only' | 'idle';
+  message: string;
+  leadDispatched?: AutomationLead;
+  minedCount?: number;
+  targetToMine?: number;
+  remainingToMine?: number;
+  pendingInQueue?: number;
+}
+
 /**
  * Executa um ciclo completo do robô autônomo:
  * 1. Sincroniza mensagens recebidas (inbound) para resposta automática da IA SDR 24/7.
- * 2. Verifica regras de horário comercial (fuso de Brasília) e meta diária (10 leads/dia).
- * 3. Se a fila estiver vazia (ou sem leads suficientes para os 10 do dia), minera automaticamente até 10 leads no Google.
- * 4. Quando o intervalo anti-ban zerar, despacha o próximo lead sem precisar abrir o app.
+ * 2. Verifica regras de horário comercial (fuso de Brasília) e meta diária configurada (ex: 15 leads/dia).
+ * 3. Mantém a fila preenchida até a quantidade configurada, minerando incrementalmente e salvando a cada etapa.
+ * 4. Quando o intervalo anti-ban zerar, despacha o próximo lead e move-o imediatamente de "Na fila" para "Disparado".
  */
 export async function runAutomationCycle(options: {
   force?: boolean;
   skipSearch?: boolean;
   targetLeadId?: string;
-} | boolean = false): Promise<{
-  executed: boolean;
-  actionTaken?: 'searched_and_dispatched' | 'searched_only' | 'dispatched_only' | 'idle';
-  message: string;
-  leadDispatched?: AutomationLead;
-}> {
+  mineOnly?: boolean;
+} | boolean = false): Promise<AutomationCycleResult> {
   if (gAuto.__isAutomationCycleRunning) {
     return { executed: false, message: 'Ciclo de automação já em andamento.' };
   }
@@ -1677,15 +1899,12 @@ async function executeAutomationCycleInternal(options: {
   force?: boolean;
   skipSearch?: boolean;
   targetLeadId?: string;
-} | boolean = false): Promise<{
-  executed: boolean;
-  actionTaken?: 'searched_and_dispatched' | 'searched_only' | 'dispatched_only' | 'idle';
-  message: string;
-  leadDispatched?: AutomationLead;
-}> {
+  mineOnly?: boolean;
+} | boolean = false): Promise<AutomationCycleResult> {
   const force = typeof options === 'boolean' ? options : Boolean(options?.force);
   const skipSearch = typeof options === 'object' ? Boolean(options?.skipSearch) : false;
   const targetLeadId = typeof options === 'object' ? options?.targetLeadId : undefined;
+  const mineOnly = typeof options === 'object' ? Boolean(options?.mineOnly) : false;
 
   // 0. Sincroniza mensagens recebidas no WhatsApp e avalia inatividade de leads (> 24h)
   try {
@@ -1719,36 +1938,49 @@ async function executeAutomationCycleInternal(options: {
     };
   }
 
-  let metrics = await getAutomationMetrics();
-  const dailyTarget = settings.daily_limit || 10;
+  // Reconcilia leads 'pending' que já receberam disparo/mensagem antes de contar fila e disparar
+  let leads = await getAutomationLeads({ forceReconcile: true });
+  let metrics = await getAutomationMetrics(leads);
+  const dailyTarget = Math.max(1, Number(settings.daily_limit) || 10);
 
-  // 3. Verificação de cota diária (padrão: 10 disparos por dia)
-  if (!force && metrics.dispatchedToday >= dailyTarget) {
+  // 3. Verificação de cota diária (em modo automático, para de disparar quando bate daily_limit)
+  if (!force && !mineOnly && metrics.dispatchedToday >= dailyTarget) {
     return { 
       executed: false, 
-      message: `Limite diário atingido (${metrics.dispatchedToday}/${dailyTarget} disparos hoje). Os leads pendentes da fila ficam reservados para os próximos dias.` 
+      message: `Limite diário atingido (${metrics.dispatchedToday}/${dailyTarget} disparos hoje). Os leads pendentes da fila ficam reservados para os próximos dias.`,
+      pendingInQueue: metrics.pendingInQueue
     };
   }
 
-  let leads = await getAutomationLeads();
   let pendingLeads = leads.filter(l => l.status === 'pending' && !isBlacklistedPhone(l.phone));
   let searchedCount = 0;
 
-  // 4. Mineração inteligente e estrita:
-  // - Verifica primeiro quantos leads já existem na fila pendente.
-  // - Se já houver leads suficientes na fila para cumprir a meta do dia (ex: 20 na fila para meta de 10), NÃO minera!
-  //   Usa apenas 10 hoje e os 10 restantes ficam na fila para os próximos dias.
-  // - Se faltar leads para a meta diária (ex: fila tem 5 para meta de 10), minera APENAS a diferença exata (5 leads),
-  //   respeitando o teto de leads minerados por dia (daily_limit).
+  // 4. Mineração inteligente e incremental para manter a fila preenchida até a meta configurada (ex: 15):
+  // - Calcula o déficit real para cumprir a meta de hoje (dailyTarget - dispatchedToday - pendingLeads.length).
+  // - Quando o operador aciona "Minerar fila" (mineOnly + force) e já bateu a meta de hoje, preenche a fila até `dailyTarget` pendentes.
+  // - Salva cada lote imediatamente no Supabase após cada tentativa para nunca perder leads se uma busca demorar ou falhar!
+  // - Pré-filtra duplicados, fixos e score ANTES da verificação live de WhatsApp para ser até 5x mais rápido e não estourar timeout na Vercel!
   const totalCoveredForToday = metrics.dispatchedToday + pendingLeads.length;
   const deficitForToday = Math.max(0, dailyTarget - totalCoveredForToday);
-  const remainingMiningQuota = Math.max(0, dailyTarget - metrics.minedToday);
-  const targetBatchSize = Math.min(deficitForToday, remainingMiningQuota);
+  const autoMinedToday = leads.filter(
+    l => l.source === 'google_serpapi' && isSameBrazilDay(l.created_at, brNow.dateStr)
+  ).length;
+  const safetyDailyMiningCap = Math.max(dailyTarget * 3, 60);
+  const remainingSafetyCap = Math.max(0, safetyDailyMiningCap - autoMinedToday);
+
+  const desiredToMine = mineOnly && force
+    ? (deficitForToday > 0 ? deficitForToday : Math.max(0, dailyTarget - pendingLeads.length))
+    : Math.min(deficitForToday, remainingSafetyCap);
+  const targetBatchSize = Math.max(0, desiredToMine);
 
   const lastEmptySearchAt = gAuto.__lastEmptySearchTimestamp || 0;
-  const canSearchNow = force || (Date.now() - lastEmptySearchAt >= 60000);
+  const canSearchNow = force || (Date.now() - lastEmptySearchAt >= 45000);
 
   if (targetBatchSize > 0 && !skipSearch && !targetLeadId && canSearchNow) {
+    const mineStartMs = Date.now();
+    const TIME_BUDGET_MS = mineOnly ? 36000 : 26000;
+    const MAX_ATTEMPTS = mineOnly ? 8 : 5;
+
     try {
       const activeProfile = resolveAutomationProfileId(settings.profile);
       const defaultProfilePreset = AUTOMATION_PROFILES[activeProfile] || AUTOMATION_PROFILES.gustavo;
@@ -1762,10 +1994,24 @@ async function executeAutomationCycleInternal(options: {
       const existingPhones = new Set(leads.map(l => toDialablePhone(l.phone)));
       const freshLeadsToInsert: AutomationLead[] = [];
       const triedCombinations = new Set<string>();
+      const triedQueries = new Set<string>();
       const learningState = await getAILearningState().catch(() => undefined);
+      const maxPagesPerQuery = segments.length * cities.length <= 2 ? 3 : 2;
 
-      // Tenta até 3 combinações inteligentes (priorizando maior taxa de conversão e expandindo sub-nichos)
-      for (let attempt = 0; attempt < 3 && freshLeadsToInsert.length < targetBatchSize; attempt++) {
+      const stateNameToUf: Record<string, string> = {
+        'minas gerais': 'MG', 'goias': 'GO', 'maranhao': 'MA', 'sao paulo': 'SP',
+        'rio grande do norte': 'RN', 'mato grosso': 'MT', 'mato grosso do sul': 'MS',
+        'bahia': 'BA', 'tocantins': 'TO', 'para': 'PA', 'parana': 'PR', 'piaui': 'PI',
+        'ceara': 'CE', 'pernambuco': 'PE', 'rio de janeiro': 'RJ', 'espirito santo': 'ES',
+        'santa catarina': 'SC', 'rio grande do sul': 'RS', 'rondonia': 'RO', 'acre': 'AC',
+        'amazonas': 'AM', 'paraiba': 'PB', 'alagoas': 'AL', 'sergipe': 'SE', 'distrito federal': 'DF'
+      };
+
+      for (let attempt = 0; attempt < MAX_ATTEMPTS && freshLeadsToInsert.length < targetBatchSize; attempt++) {
+        if (attempt > 0 && Date.now() - mineStartMs >= TIME_BUDGET_MS) {
+          break;
+        }
+
         const smartTarget = await selectNextSmartMiningTarget({
           profile: activeProfile,
           segments,
@@ -1778,16 +2024,13 @@ async function executeAutomationCycleInternal(options: {
         const chosenCity = smartTarget.city;
         const expandedQuery = smartTarget.expandedQuery;
         const comboKey = `${chosenSegment}|${chosenCity}`;
+        const queryKey = `${comboKey}|${expandedQuery.toLowerCase()}`;
         triedCombinations.add(comboKey);
+        if (triedQueries.has(queryKey)) {
+          continue;
+        }
+        triedQueries.add(queryKey);
 
-        const stateNameToUf: Record<string, string> = {
-          'minas gerais': 'MG', 'goias': 'GO', 'maranhao': 'MA', 'sao paulo': 'SP',
-          'rio grande do norte': 'RN', 'mato grosso': 'MT', 'mato grosso do sul': 'MS',
-          'bahia': 'BA', 'tocantins': 'TO', 'para': 'PA', 'parana': 'PR', 'piaui': 'PI',
-          'ceara': 'CE', 'pernambuco': 'PE', 'rio de janeiro': 'RJ', 'espirito santo': 'ES',
-          'santa catarina': 'SC', 'rio grande do sul': 'RS', 'rondonia': 'RO', 'acre': 'AC',
-          'amazonas': 'AM', 'paraiba': 'PB', 'alagoas': 'AL', 'sergipe': 'SE', 'distrito federal': 'DF'
-        };
         const cityParts = chosenCity.split(/[,–-]/).map(p => p.trim()).filter(Boolean);
         const cleanCityName = cityParts[0] || chosenCity;
         const normalizedFull = chosenCity
@@ -1800,16 +2043,35 @@ async function executeAutomationCycleInternal(options: {
 
         await addAutomationLog(
           'search',
-          `🔍 Mineração Adaptativa [${activeProfile.toUpperCase()}] (${freshLeadsToInsert.length}/${targetBatchSize}): buscando variação "${expandedQuery}" em "${chosenCity}" (${smartTarget.reason})...`
+          `🔍 Mineração Adaptativa [${activeProfile.toUpperCase()}] (${freshLeadsToInsert.length}/${targetBatchSize}): buscando "${expandedQuery}" em "${chosenCity}" (${smartTarget.reason})...`
         );
 
         const serpResult = await scrapeSerpAPI(chosenSegment, chosenCity, 'Brasil', {
-          customQuery: expandedQuery
+          customQuery: expandedQuery,
+          maxPages: maxPagesPerQuery,
+          skipAccountCheck: true
         });
-        const validLeads = await filterLeadsWithWhatsApp(serpResult.leads);
 
-        // Classifica e filtra candidatos conforme o perfil ativo (Sal Industrial vs EcoPrev Trabalhista vs Tech Studio)
-        const rankedLeads = [...validLeads]
+        // Passo 1 (instantâneo): filtra celulares plausíveis, remove duplicados/bloqueados/grupos e ranqueia pelo score do perfil ANTES de consultar o WhatsApp live
+        const seenInBatch = new Set<string>();
+        const preFilteredFresh = serpResult.leads
+          .filter(scraped => {
+            if (!scraped.whatsapp || !isLikelyMobilePhone(scraped.whatsapp, 'Brasil')) return false;
+            const norm = toDialablePhone(scraped.whatsapp);
+            if (
+              !norm ||
+              existingPhones.has(norm) ||
+              seenInBatch.has(norm) ||
+              isBlacklistedPhone(norm) ||
+              isBlacklistedPhone(scraped.whatsapp) ||
+              isWhatsAppGroup(norm) ||
+              isWhatsAppGroup(scraped.whatsapp)
+            ) {
+              return false;
+            }
+            seenInBatch.add(norm);
+            return true;
+          })
           .map(scraped => {
             if (activeProfile === 'sergio') {
               const indScore = calculateIndustryScore(
@@ -1838,9 +2100,19 @@ async function executeAutomationCycleInternal(options: {
           )
           .sort((a, b) => b.score - a.score);
 
-        let addedInThisCombo = 0;
+        // Passo 2: valida no WhatsApp apenas a fatia necessária dos melhores candidatos inéditos (muito mais rápido!)
+        const remainingNeeded = targetBatchSize - freshLeadsToInsert.length;
+        const candidatesToVerify = preFilteredFresh
+          .slice(0, Math.min(preFilteredFresh.length, Math.max(remainingNeeded + 6, 10), 16))
+          .map(item => item.scraped);
 
-        for (const { scraped } of rankedLeads) {
+        const validLeads = candidatesToVerify.length > 0
+          ? await filterLeadsWithWhatsApp(candidatesToVerify)
+          : [];
+
+        const addedThisAttempt: AutomationLead[] = [];
+
+        for (const scraped of validLeads) {
           if (!scraped.whatsapp) continue;
           const norm = toDialablePhone(scraped.whatsapp);
           if (!norm || existingPhones.has(norm) || isBlacklistedPhone(norm) || isBlacklistedPhone(scraped.whatsapp) || isWhatsAppGroup(norm) || isWhatsAppGroup(scraped.whatsapp)) {
@@ -1863,37 +2135,68 @@ async function executeAutomationCycleInternal(options: {
 
           existingPhones.add(norm);
           freshLeadsToInsert.push(newLead);
-          addedInThisCombo++;
+          addedThisAttempt.push(newLead);
           if (freshLeadsToInsert.length >= targetBatchSize) break;
+        }
+
+        // Salva incrementalmente a cada tentativa para a fila nunca se perder em caso de timeout ou erro na próxima busca!
+        if (addedThisAttempt.length > 0) {
+          inMemoryLeads = [...addedThisAttempt, ...inMemoryLeads];
+          leads = [...addedThisAttempt, ...leads];
+          await saveLeadsToSupabaseWithRetry(addedThisAttempt);
         }
 
         await recordMiningOutcome({
           profile: activeProfile,
           segment: chosenSegment,
           city: chosenCity,
-          freshLeadsFound: addedInThisCombo
+          freshLeadsFound: addedThisAttempt.length
         }).catch(() => {});
       }
 
       if (freshLeadsToInsert.length > 0) {
         gAuto.__lastEmptySearchTimestamp = 0;
         searchedCount = freshLeadsToInsert.length;
-        inMemoryLeads = [...freshLeadsToInsert, ...inMemoryLeads];
-        await saveLeadsToSupabaseWithRetry(freshLeadsToInsert);
-
-        await addAutomationLog('search', `✅ ${searchedCount} leads de alto potencial minerados com sucesso (fila: ${pendingLeads.length + searchedCount} pendentes, ${metrics.minedToday + searchedCount}/${dailyTarget} minerados hoje).`);
         leads = await getAutomationLeads();
         pendingLeads = leads.filter(l => l.status === 'pending' && !isBlacklistedPhone(l.phone));
-        metrics = await getAutomationMetrics();
+        metrics = await getAutomationMetrics(leads);
+
+        const remainingAfter = Math.max(0, targetBatchSize - searchedCount);
+        await addAutomationLog(
+          'search',
+          `✅ ${searchedCount} leads de alto potencial minerados e salvos na fila (Na fila agora: ${pendingLeads.length} · Meta: ${dailyTarget}/dia${remainingAfter > 0 ? ` · faltam ${remainingAfter} para completar` : ''}).`
+        );
       } else {
         gAuto.__lastEmptySearchTimestamp = Date.now();
         await addAutomationLog('system', `Nenhum novo lead inédito nesta varredura. O motor adaptativo rotacionará automaticamente para a próxima variação de busca.`);
       }
     } catch (searchErr: any) {
-      gAuto.__lastEmptySearchTimestamp = Date.now();
+      if (searchedCount === 0) {
+        gAuto.__lastEmptySearchTimestamp = Date.now();
+      }
       console.error('[Automation] Erro na busca automática:', searchErr);
       await addAutomationLog('error', `Falha na busca do Google: ${searchErr.message || 'Erro desconhecido'}`);
     }
+  }
+
+  // 4.5 Se o ciclo foi acionado apenas para minerar/completar a fila (sem disparar agora)
+  if (mineOnly) {
+    const remainingToMine = Math.max(0, targetBatchSize - searchedCount);
+    return {
+      executed: searchedCount > 0,
+      actionTaken: searchedCount > 0 ? 'searched_only' : 'idle',
+      minedCount: searchedCount,
+      targetToMine: targetBatchSize,
+      remainingToMine,
+      pendingInQueue: pendingLeads.length,
+      message: searchedCount > 0
+        ? (remainingToMine > 0
+            ? `${searchedCount} novos leads minerados para a fila (${pendingLeads.length} na fila · faltam ${remainingToMine} para completar ${dailyTarget}).`
+            : `${searchedCount} novos leads minerados! Fila pronta com ${pendingLeads.length} contatos (meta ${dailyTarget}/dia).`)
+        : (targetBatchSize === 0
+            ? `A fila já está completa para a meta de ${dailyTarget}/dia (${pendingLeads.length} na fila · ${metrics.dispatchedToday} disparados hoje).`
+            : 'Nenhum novo contato inédito encontrado nesta varredura. Tente novamente ou adicione mais cidades/segmentos nos Alvos.')
+    };
   }
 
   // 5. Se não houver lead para disparar agora
@@ -1901,11 +2204,13 @@ async function executeAutomationCycleInternal(options: {
     return {
       executed: searchedCount > 0,
       actionTaken: searchedCount > 0 ? 'searched_only' : 'idle',
+      minedCount: searchedCount,
+      targetToMine: targetBatchSize,
+      remainingToMine: Math.max(0, targetBatchSize - searchedCount),
+      pendingInQueue: 0,
       message: searchedCount > 0 
         ? `Busca realizada com sucesso (${searchedCount} leads minerados), aguardando janela/intervalo anti-ban para disparo.` 
-        : (metrics.minedToday >= dailyTarget 
-            ? `Cota diária de ${dailyTarget} leads minerados já atingida hoje (${metrics.minedToday}/${dailyTarget}). Próxima mineração amanhã.`
-            : 'Fila de leads pendentes vazia no momento.')
+        : 'Fila de leads pendentes vazia no momento. Clique em "Minerar fila" ou adicione novos alvos.'
     };
   }
 
@@ -1916,6 +2221,8 @@ async function executeAutomationCycleInternal(options: {
       return {
         executed: searchedCount > 0,
         actionTaken: searchedCount > 0 ? 'searched_only' : 'idle',
+        minedCount: searchedCount,
+        pendingInQueue: pendingLeads.length,
         message: 'Aguardando 30s para retentar conexão com o microserviço WhatsApp.'
       };
     }
@@ -1925,6 +2232,7 @@ async function executeAutomationCycleInternal(options: {
       return {
         executed: false,
         actionTaken: 'idle',
+        pendingInQueue: pendingLeads.length,
         message: schedule.reason
       };
     }
@@ -1933,8 +2241,12 @@ async function executeAutomationCycleInternal(options: {
       return {
         executed: searchedCount > 0,
         actionTaken: searchedCount > 0 ? 'searched_only' : 'idle',
+        minedCount: searchedCount,
+        targetToMine: targetBatchSize,
+        remainingToMine: Math.max(0, targetBatchSize - searchedCount),
+        pendingInQueue: pendingLeads.length,
         message: searchedCount > 0
-          ? `${searchedCount} leads minerados! Próximo disparo agendado para ${schedule.formatted_time} (~${remainingMins} min).`
+          ? `${searchedCount} leads minerados para a fila! Próximo disparo agendado para ${schedule.formatted_time} (~${remainingMins} min).`
           : `Aguardando intervalo anti-ban do Piloto Automático (~${remainingMins} min até ${schedule.formatted_time}). Intervalo configurado: ${settings.min_interval_mins} a ${settings.max_interval_mins} min.`
       };
     }
@@ -1948,17 +2260,19 @@ async function executeAutomationCycleInternal(options: {
   if (!nextLead) {
     return {
       executed: false,
+      pendingInQueue: pendingLeads.length,
       message: 'Nenhum lead disponível para disparo no momento.'
     };
   }
 
   if (targetLeadId && force) {
-    // Forçar disparo de teste explicitamente solicitado pelo operador para este lead
+    // Forçar disparo explicitamente solicitado pelo operador para este lead
     removePhoneFromBlacklist(nextLead.phone);
     await clearWhatsAppQueue(nextLead.phone).catch(() => {});
   } else if (nextLead.status !== 'pending' || nextLead.dispatched_at || isBlacklistedPhone(nextLead.phone)) {
     return {
       executed: false,
+      pendingInQueue: pendingLeads.length,
       message: 'Lead já foi disparado, não está mais pendente ou foi excluído.'
     };
   }
@@ -1966,13 +2280,17 @@ async function executeAutomationCycleInternal(options: {
   const messageToSend = formatInitialMessage(settings.initial_message_template, nextLead);
   const nowIso = new Date().toISOString();
 
-  // Trava imediata em memória e banco de dados para NUNCA disparar duas vezes para o mesmo contato
+  // Trava imediata em memória e banco de dados (por ID) para mover imediatamente de "Na fila" -> "Disparado" e NUNCA disparar duas vezes
   nextLead.status = 'sent';
   nextLead.dispatched_at = nowIso;
-  await updateAutomationLead(nextLead.phone, {
-    status: 'sent',
-    dispatched_at: nowIso
-  });
+  await updateAutomationLead(
+    nextLead.phone,
+    {
+      status: 'sent',
+      dispatched_at: nowIso
+    },
+    nextLead.id
+  );
 
   await addAutomationLog('dispatch', `✉️ Enviando disparo automático para ${nextLead.company_name} (${nextLead.phone})...`, nextLead.phone);
 
@@ -1986,6 +2304,8 @@ async function executeAutomationCycleInternal(options: {
     message_preview: messageToSend.slice(0, 80)
   });
 
+  let anyBubbleSent = false;
+
   try {
     const sendResult = await sendWhatsAppHumanBubbles(
       {
@@ -1994,13 +2314,33 @@ async function executeAutomationCycleInternal(options: {
         is_reply: false
       },
       async (bubbleText, index, total) => {
+        anyBubbleSent = true;
         await addAutomationMessage(nextLead.phone, 'outbound', 'ai', bubbleText);
         await addAutomationLog('dispatch', `🚀 Disparo inicial [${index + 1}/${total}] enviado para ${nextLead.company_name}: "${bubbleText}"`, nextLead.phone);
       }
     );
 
-    if (sendResult.success || sendResult.queued) {
+    const deliveredAny = Boolean(
+      sendResult.success ||
+      sendResult.queued ||
+      (sendResult.bubbles_sent && sendResult.bubbles_sent > 0) ||
+      anyBubbleSent
+    );
+
+    if (deliveredAny) {
       gAuto.__lastFailedDispatchTimestamp = 0;
+
+      // Reforça a persistência de status = 'sent' (Disparado) por ID
+      nextLead.status = 'sent';
+      nextLead.dispatched_at = nowIso;
+      await updateAutomationLead(
+        nextLead.phone,
+        {
+          status: 'sent',
+          dispatched_at: nowIso
+        },
+        nextLead.id
+      );
 
       const todayStr = getBrazilDateParts().dateStr;
       if (gAuto.__dispatchedTodayDate !== todayStr || !(gAuto.__dispatchedTodayPhones instanceof Set)) {
@@ -2010,12 +2350,19 @@ async function executeAutomationCycleInternal(options: {
       gAuto.__dispatchedTodayPhones.add(cleanPhoneDigits(nextLead.phone));
 
       const rec = await recordDispatchSchedule(nextLead.phone, nextLead.company_name, settings);
-      await addAutomationLog('dispatch', `✅ Disparo ${metrics.dispatchedToday + 1}/${dailyTarget} efetuado com sucesso para ${nextLead.company_name}. Próximo disparo agendado para daqui a ${rec.interval_mins} min (${rec.next_scheduled_at.slice(11, 16)}).`, nextLead.phone);
+      const partialNote = sendResult.partial_send ? ' (1º balão entregue; 2º balão ignorado por limite temporário)' : '';
+      await addAutomationLog(
+        'dispatch',
+        `✅ Disparo ${metrics.dispatchedToday + 1}/${dailyTarget} efetuado para ${nextLead.company_name}${partialNote}. Status movido para DISPARADO (aguardando resposta). Próximo disparo em ${rec.interval_mins} min.`,
+        nextLead.phone
+      );
 
       return {
         executed: true,
         actionTaken: searchedCount > 0 ? 'searched_and_dispatched' : 'dispatched_only',
-        message: `Disparo ${metrics.dispatchedToday + 1}/${dailyTarget} efetuado com sucesso para ${nextLead.company_name}! Próximo disparo agendado para daqui a ${rec.interval_mins} min.`,
+        minedCount: searchedCount,
+        pendingInQueue: Math.max(0, pendingLeads.length - 1),
+        message: `Disparo ${metrics.dispatchedToday + 1}/${dailyTarget} efetuado para ${nextLead.company_name}! Movido para Disparado (aguardando resposta). Próximo disparo em ${rec.interval_mins} min.`,
         leadDispatched: { ...nextLead, status: 'sent', dispatched_at: nowIso }
       };
     } else {
@@ -2023,32 +2370,71 @@ async function executeAutomationCycleInternal(options: {
       if (gAuto.__dispatchedTodayPhones instanceof Set) {
         gAuto.__dispatchedTodayPhones.delete(cleanPhoneDigits(nextLead.phone));
       }
+      // Só devolve para 'pending' se NENHUM balão foi enviado/enfileirado
       nextLead.status = 'pending';
       nextLead.dispatched_at = undefined;
-      await updateAutomationLead(nextLead.phone, {
-        status: 'pending',
-        dispatched_at: null as any
-      });
+      await updateAutomationLead(
+        nextLead.phone,
+        {
+          status: 'pending',
+          dispatched_at: null as any
+        },
+        nextLead.id
+      );
       await addAutomationLog('error', `Falha ao disparar para ${nextLead.company_name}: ${sendResult.error || sendResult.message || 'Erro no WhatsApp Service'}`, nextLead.phone);
       return {
         executed: false,
+        pendingInQueue: pendingLeads.length,
         message: `Erro no serviço WhatsApp: ${sendResult.error || sendResult.message}`
       };
     }
   } catch (sendErr: any) {
+    if (anyBubbleSent) {
+      // Ao menos o 1º balão já foi enviado ao cliente: mantém como 'sent' (Disparado) para nunca reenviar duplicado!
+      nextLead.status = 'sent';
+      nextLead.dispatched_at = nowIso;
+      await updateAutomationLead(
+        nextLead.phone,
+        {
+          status: 'sent',
+          dispatched_at: nowIso
+        },
+        nextLead.id
+      );
+      await recordDispatchSchedule(nextLead.phone, nextLead.company_name, settings).catch(() => {});
+      await addAutomationLog(
+        'dispatch',
+        `⚠️ Disparo parcial efetuado para ${nextLead.company_name} (status mantido como DISPARADO para evitar duplicidade): ${sendErr.message}`,
+        nextLead.phone
+      );
+      return {
+        executed: true,
+        actionTaken: searchedCount > 0 ? 'searched_and_dispatched' : 'dispatched_only',
+        minedCount: searchedCount,
+        pendingInQueue: Math.max(0, pendingLeads.length - 1),
+        message: `Mensagem enviada para ${nextLead.company_name} e movida para Disparado.`,
+        leadDispatched: { ...nextLead, status: 'sent', dispatched_at: nowIso }
+      };
+    }
+
     gAuto.__lastFailedDispatchTimestamp = Date.now();
     if (gAuto.__dispatchedTodayPhones instanceof Set) {
       gAuto.__dispatchedTodayPhones.delete(cleanPhoneDigits(nextLead.phone));
     }
     nextLead.status = 'pending';
     nextLead.dispatched_at = undefined;
-    await updateAutomationLead(nextLead.phone, {
-      status: 'pending',
-      dispatched_at: null as any
-    });
+    await updateAutomationLead(
+      nextLead.phone,
+      {
+        status: 'pending',
+        dispatched_at: null as any
+      },
+      nextLead.id
+    );
     await addAutomationLog('error', `Erro na conexão com WhatsApp Service: ${sendErr.message}`, nextLead.phone);
     return {
       executed: false,
+      pendingInQueue: pendingLeads.length,
       message: `Falha de conexão com o WhatsApp: ${sendErr.message}`
     };
   } finally {
@@ -2058,8 +2444,8 @@ async function executeAutomationCycleInternal(options: {
 
 /**
  * Motor autônomo em segundo plano (Server Background Worker)
- * Monitora continuamente o agendamento e executa a mineração dos 10 leads diários
- * e o disparo pontualmente assim que o contador atinge zero, sem depender de abrir o app.
+ * Monitora continuamente o agendamento, mantém a fila preenchida até a meta diária configurada
+ * e executa o disparo pontualmente assim que o contador atinge zero, sem depender de abrir o app.
  */
 export function ensureAutomationWorkerRunning() {
   if (gAuto.__automationWorkerTimer) return;
@@ -2086,8 +2472,11 @@ export function ensureAutomationWorkerRunning() {
 
       await loadPersistedDispatchSchedule().catch(() => null);
       const leads = await getAutomationLeads();
-      const metrics = await getAutomationMetrics();
+      const metrics = await getAutomationMetrics(leads);
       const schedule = calculateNextDispatchSchedule(settings, leads, metrics);
+      const dailyTarget = Math.max(1, Number(settings.daily_limit) || 10);
+      const pendingCount = leads.filter(l => l.status === 'pending' && !isBlacklistedPhone(l.phone)).length;
+      const deficitForToday = Math.max(0, dailyTarget - metrics.dispatchedToday - pendingCount);
       
       // Se estiver pronto para disparar, fila vazia na janela ativa, ou o contador zerou
       if (
@@ -2098,6 +2487,18 @@ export function ensureAutomationWorkerRunning() {
         const result = await runAutomationCycle(false);
         if (result.executed) {
           console.log(`[Automation Worker] ✅ Ação automática efetuada: ${result.message}`);
+        }
+      } else if (
+        schedule.status === 'active' &&
+        schedule.is_window_active &&
+        deficitForToday > 0 &&
+        Date.now() - (gAuto.__lastAutoTopUpAt || 0) >= 20000
+      ) {
+        // Mesmo durante o intervalo anti-ban entre disparos, completa a fila automaticamente até a meta configurada!
+        gAuto.__lastAutoTopUpAt = Date.now();
+        const topUp = await runAutomationCycle({ force: false, mineOnly: true });
+        if (topUp.executed) {
+          console.log(`[Automation Worker] 🔍 Fila reabastecida automaticamente: ${topUp.message}`);
         }
       }
     } catch (err: any) {

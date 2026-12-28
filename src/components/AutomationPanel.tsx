@@ -211,6 +211,8 @@ export function AutomationPanel({
 
   const [isLoading, setIsLoading] = useState(true);
   const [isCycling, setIsCycling] = useState(false);
+  const [isMiningQueue, setIsMiningQueue] = useState(false);
+  const [miningProgressLabel, setMiningProgressLabel] = useState<string | null>(null);
 
   // Importação e cadastro manual
   const [isImporting, setIsImporting] = useState(false);
@@ -503,11 +505,73 @@ export function AutomationPanel({
     }
   };
 
+  const handleMineQueue = async () => {
+    if (isMiningQueue || isCycling) return;
+    soundEngine.playMechanicalClick('primary');
+    setIsMiningQueue(true);
+    const targetLimit = settings?.daily_limit || 10;
+    setMiningProgressLabel(`Minerando (0/${targetLimit})...`);
+
+    let totalMined = 0;
+    let lastMessage = '';
+    let finalPending = 0;
+
+    try {
+      const MAX_PASSES = 3;
+      for (let pass = 1; pass <= MAX_PASSES; pass++) {
+        const res = await fetch('/api/automation/run-cycle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: true, mineOnly: true, skipSearch: false }),
+        });
+        const data = await res.json();
+        const minedInPass = Number(data.minedCount || 0);
+        totalMined += minedInPass;
+        lastMessage = data.message || lastMessage;
+        if (typeof data.pendingInQueue === 'number') {
+          finalPending = data.pendingInQueue;
+        }
+
+        await fetchStatus();
+        notifyTelemetryRefresh();
+
+        const remaining = Number(data.remainingToMine || 0);
+        if (remaining > 0 && minedInPass > 0 && pass < MAX_PASSES) {
+          setMiningProgressLabel(`Minerando (${finalPending}/${targetLimit})...`);
+          continue;
+        }
+        break;
+      }
+
+      if (totalMined > 0) {
+        soundEngine.playSentNotification();
+        toast({
+          title: `${pluralizar(totalMined, 'novo contato minerado', 'novos contatos minerados')} para a fila`,
+          description: lastMessage || `Fila atualizada (${finalPending} na fila · meta ${targetLimit}/dia).`,
+          variant: 'success',
+        });
+      } else {
+        toast({
+          title: 'Fila verificada',
+          description: lastMessage || `Fila já preparada para a meta de ${targetLimit}/dia.`,
+          variant: 'info',
+        });
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Erro de rede';
+      toast({ title: 'Erro ao minerar fila', description: msg, variant: 'error' });
+    } finally {
+      setMiningProgressLabel(null);
+      setIsMiningQueue(false);
+    }
+  };
+
   const handleRunCycleNow = async (skipSearchParam?: boolean | React.MouseEvent) => {
-    const skipSearch = typeof skipSearchParam === 'boolean' ? skipSearchParam : true;
+    const hasPending = leads.some((l) => l.status === 'pending' && !l.dispatched_at);
+    const skipSearch = typeof skipSearchParam === 'boolean' ? skipSearchParam : hasPending;
     soundEngine.playMechanicalClick('primary');
     setIsCycling(true);
-    const nextPending = leads.find((l) => l.status === 'pending');
+    const nextPending = leads.find((l) => l.status === 'pending' && !l.dispatched_at);
     if (nextPending) {
       localTypingLockRef.current = true;
       setCurrentlyTyping({
@@ -525,8 +589,18 @@ export function AutomationPanel({
         body: JSON.stringify({ force: true, skipSearch }),
       });
       const data = await res.json();
+      if (data.leadDispatched) {
+        const dispatched: AutomationLead = data.leadDispatched;
+        setLeads((prev) =>
+          prev.map((l) =>
+            l.id === dispatched.id || isSamePhone(l.phone, dispatched.phone)
+              ? { ...l, status: 'sent', dispatched_at: dispatched.dispatched_at || new Date().toISOString() }
+              : l
+          )
+        );
+      }
       toast({
-        title: data.executed ? 'Ciclo executado' : 'Aviso do ciclo',
+        title: data.executed ? 'Disparo concluído' : 'Aviso do ciclo',
         description: data.message || (data.executed ? 'Ação concluída com sucesso.' : 'Nenhuma ação executada.'),
         variant: data.executed ? 'success' : 'info',
       });
@@ -563,8 +637,20 @@ export function AutomationPanel({
       });
       const data = await res.json();
       if (data.executed) {
+        const nowIso = data.leadDispatched?.dispatched_at || new Date().toISOString();
+        setLeads((prev) =>
+          prev.map((l) =>
+            l.id === lead.id || isSamePhone(l.phone, lead.phone)
+              ? { ...l, status: 'sent', dispatched_at: nowIso }
+              : l
+          )
+        );
         soundEngine.playSentNotification();
-        toast({ title: `Disparo enviado para ${lead.company_name}`, variant: 'success' });
+        toast({
+          title: `Disparo enviado para ${lead.company_name}`,
+          description: 'Status movido para Disparado (aguardando resposta).',
+          variant: 'success',
+        });
       } else {
         toast({
           title: 'Disparo não realizado',
@@ -920,7 +1006,7 @@ export function AutomationPanel({
         body: JSON.stringify(payloadToSave),
       });
       if (res.ok) {
-        const data = await res.json();
+        const data: AutomationSettings = await res.json();
         lastSettingsSaveAtRef.current = Date.now();
         soundEngine.playSentNotification();
         setSettings(data);
@@ -934,11 +1020,29 @@ export function AutomationPanel({
           body: JSON.stringify({ daily_limit: data.daily_limit }),
         }).catch(() => {});
         setIsSettingsOpen(false);
+
+        const currentPending = leads.filter((l) => l.status === 'pending' && !l.dispatched_at).length;
+        const currentDispatched = metrics?.dispatchedToday ?? 0;
+        const needsMoreInQueue = (data.daily_limit || 10) > currentPending + currentDispatched;
+
         toast({
           title: 'Configurações e alvos salvos',
-          description: `${data.target_segments.length} seg · ${data.target_cities.length} cidades · Meta ${data.daily_limit}/dia`,
+          description: `${data.target_segments.length} seg · ${data.target_cities.length} cidades · Meta ${data.daily_limit}/dia${
+            data.is_active && needsMoreInQueue ? ' · Completando fila...' : ''
+          }`,
           variant: 'success',
         });
+
+        // Em produção serverless (Vercel), dispara mineração em HTTP real caso o robô esteja ativo e falte preencher a fila
+        if (data.is_active && needsMoreInQueue) {
+          fetch('/api/automation/run-cycle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ force: false, mineOnly: true, skipSearch: false }),
+          })
+            .then(() => fetchStatus())
+            .catch(() => {});
+        }
         notifyTelemetryRefresh();
       } else {
         toast({ title: 'Erro ao salvar configurações', variant: 'error' });
@@ -1089,9 +1193,21 @@ export function AutomationPanel({
         }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => null);
         soundEngine.playSentNotification();
         setManualMessageText('');
+        if (data?.lead) {
+          const updatedLead: AutomationLead = data.lead;
+          setLeads((prev) =>
+            prev.map((l) =>
+              l.id === updatedLead.id || isSamePhone(l.phone, updatedLead.phone) ? updatedLead : l
+            )
+          );
+          setSelectedLeadForChat(updatedLead);
+        }
         await fetchLeadMessages(selectedLeadForChat.phone);
+        await fetchStatus();
+        notifyTelemetryRefresh();
       } else {
         toast({ title: 'Falha ao enviar mensagem manual', variant: 'error' });
       }
@@ -1119,6 +1235,10 @@ export function AutomationPanel({
   const matchesDateFilter = useCallback(
     (lead: AutomationLead, filter: DateFilterType, customDate: string) => {
       if (filter === 'all') return true;
+      // Leads ainda "Na fila" ('pending' sem disparo) pertencem sempre à fila ativa de Hoje
+      if (filter === 'today' && lead.status === 'pending' && !lead.dispatched_at && !lead.last_reply_at) {
+        return true;
+      }
       const raw = getLeadEffectiveDate(lead);
       if (!raw) return false;
       const d = new Date(raw);
@@ -1139,12 +1259,16 @@ export function AutomationPanel({
     let yesterday = 0;
     let sevenDays = 0;
     for (const l of leads) {
+      const isPendingQueue = l.status === 'pending' && !l.dispatched_at && !l.last_reply_at;
       const raw = getLeadEffectiveDate(l);
-      if (!raw) continue;
+      if (!raw) {
+        if (isPendingQueue) today++;
+        continue;
+      }
       const d = new Date(raw);
       if (isNaN(d.getTime())) continue;
       const str = getLocalDateString(d);
-      if (str === todayStr) today++;
+      if (str === todayStr || isPendingQueue) today++;
       if (str === yesterdayStr) yesterday++;
       if (d.getTime() >= sevenDaysAgoStart) sevenDays++;
     }
@@ -1162,8 +1286,8 @@ export function AutomationPanel({
       const isDisq = lead.status === 'disqualified' || lead.interest_level === 'none';
       const isQual = !isDisq && (lead.status === 'qualified' || lead.interest_level === 'high');
       const isChat = !isDisq && !isQual && (lead.status === 'chatting' || Boolean(lead.last_reply_at));
-      const isSentOnly = !isDisq && !isQual && !isChat && lead.status === 'sent';
-      const isPending = lead.status === 'pending';
+      const isSentOnly = !isDisq && !isQual && !isChat && (lead.status === 'sent' || Boolean(lead.dispatched_at));
+      const isPending = !isDisq && !isQual && !isChat && !isSentOnly && lead.status === 'pending';
 
       if (stage === 'pending') return isPending;
       if (stage === 'sent') return isSentOnly;
@@ -1194,6 +1318,10 @@ export function AutomationPanel({
     () => leadsFilteredByDate.filter((l) => matchesKanbanStage(l, 'pending')).length,
     [leadsFilteredByDate, matchesKanbanStage]
   );
+  const totalPendingInQueue = useMemo(
+    () => leads.filter((l) => matchesKanbanStage(l, 'pending')).length,
+    [leads, matchesKanbanStage]
+  );
   const sentWaitCount = useMemo(
     () => leadsFilteredByDate.filter((l) => matchesKanbanStage(l, 'sent')).length,
     [leadsFilteredByDate, matchesKanbanStage]
@@ -1212,8 +1340,9 @@ export function AutomationPanel({
   );
 
   const totalRepliedCount = chattingCount + qualifiedCount;
-  const leadsDispatchedToday = dateCounts.today > 0 ? dateCounts.today : metrics?.dispatchedToday ?? 0;
+  const leadsDispatchedToday = metrics?.dispatchedToday ?? 0;
   const dailyQuota = settings?.daily_limit || 10;
+  const queueDeficit = Math.max(0, dailyQuota - (leadsDispatchedToday + totalPendingInQueue));
   const intelligenceLevel = aiLearning?.intelligenceLevel ?? 20;
 
   const rankingChartItems = useMemo(
@@ -1299,13 +1428,27 @@ export function AutomationPanel({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => handleRunCycleNow(true)}
-            disabled={isCycling}
+            onClick={() => handleRunCycleNow()}
+            disabled={isCycling || isMiningQueue}
             className="pt-btn flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title="Disparar imediatamente para o próximo contato da fila"
+            title="Disparar imediatamente para o próximo contato da fila (ou minerar se a fila estiver vazia)"
           >
             <Zap className={`w-3.5 h-3.5 shrink-0 ${isCycling ? 'animate-spin' : ''}`} />
-            <span>{isCycling ? 'Executando...' : 'Disparar agora'}</span>
+            <span>{isCycling ? 'Disparando...' : 'Disparar agora'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleMineQueue}
+            disabled={isMiningQueue || isCycling}
+            className="pt-btn min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#f1f8f3] hover:bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title={`Minerar contatos até preencher a fila conforme a meta diária (${dailyQuota}/dia)`}
+          >
+            <Search className={`w-3.5 h-3.5 shrink-0 ${isMiningQueue ? 'animate-pulse' : ''}`} />
+            <span>
+              {miningProgressLabel ||
+                (queueDeficit > 0 ? `Minerar fila (+${queueDeficit})` : 'Minerar fila')}
+            </span>
           </button>
 
           <button
@@ -1755,12 +1898,12 @@ export function AutomationPanel({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-[#111815] tabular-nums">
-              {pendingCount}
+              {totalPendingInQueue}
             </span>
             <span className="text-xs text-[#5e6e64]">prontos</span>
           </div>
           <p className="text-[11px] text-[#5e6e64] mt-1 tabular-nums">
-            +{metrics?.minedToday || 0} minerados hoje
+            Meta: {dailyQuota}/dia · +{metrics?.minedToday || 0} minerados hoje
           </p>
         </button>
 
@@ -1773,13 +1916,13 @@ export function AutomationPanel({
           }}
           className={`pt-btn text-left pt-card p-4 transition-all cursor-pointer ${
             activeKanbanTab === 'sent'
-              ? 'border-[#0f6b43] bg-[#f1f8f3] ring-1 ring-[#0f6b43]/15'
-              : 'hover:border-[#0f6b43]/50'
+              ? 'border-[#1d4c91] bg-[#edf4fd] ring-1 ring-[#1d4c91]/15'
+              : 'hover:border-[#1d4c91]/50'
           }`}
         >
-          <div className="flex items-center justify-between text-[#5e6e64]">
+          <div className="flex items-center justify-between text-[#1d4c91]">
             <span className="text-xs font-medium">✓ Disparados hoje</span>
-            <Send className="w-4 h-4 text-[#0f6b43] shrink-0" />
+            <Send className="w-4 h-4 text-[#1d4c91] shrink-0" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="font-mono text-2xl font-semibold text-[#111815] tabular-nums">
@@ -1788,11 +1931,14 @@ export function AutomationPanel({
             <span className="font-mono text-xs text-[#5e6e64] tabular-nums">/ {dailyQuota}</span>
           </div>
           <progress
-            className="pt-progress w-full mt-2.5"
+            className="pt-progress w-full mt-2"
             value={Math.min(leadsDispatchedToday, Math.max(1, dailyQuota))}
             max={Math.max(1, dailyQuota)}
             aria-label="Progresso diário de disparos da automação"
           />
+          <p className="text-[11px] text-[#5e6e64] mt-1 tabular-nums">
+            {pluralizar(sentWaitCount, 'aguardando resposta', 'aguardando resposta')}
+          </p>
         </button>
 
         <button
@@ -1820,7 +1966,7 @@ export function AutomationPanel({
               {pluralizar(totalRepliedCount, 'resposta')}
             </span>
           </div>
-          <p className="text-[11px] text-[#5e6e64] mt-1">Atendimento ativo pela IA SDR</p>
+          <p className="text-[11px] text-[#5e6e64] mt-1">Responderam · atendimento IA SDR</p>
         </button>
 
         <button
@@ -1968,13 +2114,32 @@ export function AutomationPanel({
             </div>
           </div>
 
-          {/* Abas de Estágio em chips edge-to-edge */}
+          {/* Fluxo do Funil + Abas de Estágio em chips edge-to-edge */}
+          <div className="flex items-center flex-wrap gap-1.5 text-[11px] text-[#5e6e64]">
+            <span className="font-semibold text-[#2b3a31]">Fluxo:</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#eef3f0] text-[#4f5d55] font-medium">
+              Na fila
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#edf4fd] text-[#1d4c91] font-medium">
+              Disparado (aguardando)
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#fdf6e7] text-[#7a4b06] font-medium">
+              Em conversa (respondeu)
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] font-medium">
+              Qualificado
+            </span>
+          </div>
+
           <div className="pt-chips">
             {(
               [
                 { id: 'all', label: 'Todos', count: leadsFilteredByDate.length },
                 { id: 'pending', label: '… Na fila', count: pendingCount },
-                { id: 'sent', label: '✓ Enviados', count: sentWaitCount },
+                { id: 'sent', label: '✓ Disparados', count: sentWaitCount },
                 { id: 'chatting', label: '! Em conversa', count: chattingCount },
                 { id: 'qualified', label: '✓ Qualificados', count: qualifiedCount },
                 { id: 'disqualified', label: '– Sem interesse', count: disqualifiedCount },
@@ -2039,7 +2204,7 @@ export function AutomationPanel({
                 </h3>
                 <p className="text-xs text-[#5e6e64] mt-1 max-w-md mx-auto leading-relaxed">
                   {leads.length === 0
-                    ? 'Importe contatos das buscas Locais ou Indústrias, cadastre manualmente ou rode um ciclo de mineração.'
+                    ? 'Importe contatos das buscas Locais ou Indústrias, cadastre manualmente ou clique abaixo para minerar a fila.'
                     : leadsFilteredByDate.length === 0
                     ? `Existem ${pluralizar(leads.length, 'contato')} distribuídos em outros períodos.`
                     : 'Altere o estágio ou limpe os filtros para visualizar outros contatos.'}
@@ -2066,12 +2231,12 @@ export function AutomationPanel({
                 )}
                 <button
                   type="button"
-                  onClick={() => handleRunCycleNow(false)}
-                  disabled={isCycling}
-                  className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  onClick={handleMineQueue}
+                  disabled={isMiningQueue || isCycling}
+                  className="pt-btn min-h-[42px] px-4 py-2 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>{isCycling ? 'Minerando...' : 'Minerar contatos agora'}</span>
+                  <Search className="w-3.5 h-3.5" />
+                  <span>{miningProgressLabel || 'Minerar fila agora'}</span>
                 </button>
               </div>
             </div>
@@ -2084,13 +2249,24 @@ export function AutomationPanel({
                 const isBeingTyped = Boolean(
                   currentlyTyping && isSamePhone(currentlyTyping.phone, lead.phone)
                 );
-                const hasReplied = !isDisq && (lead.status === 'chatting' || Boolean(lead.last_reply_at));
+                const hasReplied =
+                  !isDisq && !isQualified && (lead.status === 'chatting' || Boolean(lead.last_reply_at));
+                const isDispatchedWaiting =
+                  !isDisq &&
+                  !isQualified &&
+                  !hasReplied &&
+                  (lead.status === 'sent' || Boolean(lead.dispatched_at));
+                const isPending =
+                  !isDisq && !isQualified && !hasReplied && !isDispatchedWaiting && lead.status === 'pending';
 
-                const visual = getAutomationStatusVisual(lead.status, {
-                  isBeingTyped,
-                  isQualified,
-                  hasReplied,
-                });
+                const visual = getAutomationStatusVisual(
+                  isDispatchedWaiting ? 'sent' : lead.status,
+                  {
+                    isBeingTyped,
+                    isQualified,
+                    hasReplied,
+                  }
+                );
                 const interestVisual = !isDisq && (hasReplied || isQualified)
                   ? getInterestLevelVisual(lead.interest_level)
                   : null;
@@ -2100,8 +2276,8 @@ export function AutomationPanel({
                 const timestampPrefix = lead.last_reply_at
                   ? 'Respondeu em'
                   : lead.dispatched_at
-                  ? 'Enviado em'
-                  : 'Cadastrado em';
+                  ? 'Disparado em'
+                  : 'Na fila desde';
 
                 const cardAccent = isBeingTyped
                   ? 'border-[#1e9e63] bg-[#f1f8f3]/80'
@@ -2109,6 +2285,8 @@ export function AutomationPanel({
                   ? 'border-[#34b27b] bg-[#f1f8f3]/55'
                   : hasReplied
                   ? 'border-[#f2d9a2] bg-white'
+                  : isDispatchedWaiting
+                  ? 'border-[#c9ddf8] bg-white'
                   : 'border-[#e1e8e3] hover:border-[#0f6b43]/50 bg-white';
 
                 return (
@@ -2200,6 +2378,12 @@ export function AutomationPanel({
                         <CopyButton value={lead.phone} toastMessage="Telefone copiado" compact />
                       </div>
 
+                      {isDispatchedWaiting && !isBeingTyped && (
+                        <span className="self-start text-[11px] font-medium bg-[#edf4fd] text-[#1d4c91] border border-[#c9ddf8] px-2.5 py-0.5 rounded-full">
+                          ✓ Disparado · vai para Em conversa ao responder
+                        </span>
+                      )}
+
                       {lead.human_takeover && (
                         <span className="self-start text-[11px] font-semibold bg-[#fdeeee] text-[#8a1f1d] border border-[#f3c9c6] px-2.5 py-0.5 rounded-full">
                           ! Operador no controle (IA pausada)
@@ -2215,7 +2399,7 @@ export function AutomationPanel({
 
                     {/* Ações com toque confortável (>= 42px) */}
                     <div className="pt-2.5 border-t border-[#e1e8e3] flex items-center gap-1.5">
-                      {lead.status === 'pending' && (
+                      {isPending && (
                         <button
                           type="button"
                           onClick={() => handleDispatchSingleLead(lead)}
@@ -2368,84 +2552,138 @@ export function AutomationPanel({
               className="bg-white border border-[#e1e8e3] rounded-t-[20px] sm:rounded-[18px] overflow-hidden w-full max-w-2xl h-[90dvh] sm:h-[620px] flex flex-col shadow-[0_24px_48px_-16px_rgba(10,61,42,0.35)] pb-safe"
             >
               {/* Header do Chat */}
-              <div className="px-4 py-3.5 border-b border-[#e1e8e3] flex items-center justify-between gap-2 bg-[#f6f9f7]">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-[10px] bg-[#0a3d2a] text-[#7fe0b0] flex items-center justify-center font-mono font-semibold text-xs shrink-0">
-                    {selectedLeadForChat.company_name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 id="chat-modal-title" className="font-semibold text-sm text-[#111815] truncate">
-                      {nomeProprio(selectedLeadForChat.company_name)}
-                    </h3>
-                    <p className="font-mono text-[11px] text-[#5e6e64] tabular-nums truncate">
-                      {formatPhoneDisplay(selectedLeadForChat.phone)} ·{' '}
-                      {nomeProprio(selectedLeadForChat.city)}
-                    </p>
-                    {isSelectedLeadTyping && (
-                      <p className="text-[11px] font-medium text-[#0f6b43] flex items-center gap-1.5 mt-0.5">
-                        <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-1" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-2" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-3" />
-                        </span>
-                        <span>digitando...</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
+              {(() => {
+                const modalIsDisq =
+                  selectedLeadForChat.status === 'disqualified' ||
+                  selectedLeadForChat.interest_level === 'none';
+                const modalIsQualified =
+                  !modalIsDisq &&
+                  (selectedLeadForChat.status === 'qualified' ||
+                    selectedLeadForChat.interest_level === 'high');
+                const modalHasReplied =
+                  !modalIsDisq &&
+                  !modalIsQualified &&
+                  (selectedLeadForChat.status === 'chatting' ||
+                    Boolean(selectedLeadForChat.last_reply_at));
+                const modalIsDispatched =
+                  !modalIsDisq &&
+                  !modalIsQualified &&
+                  !modalHasReplied &&
+                  (selectedLeadForChat.status === 'sent' ||
+                    Boolean(selectedLeadForChat.dispatched_at));
+                const modalVisual = getAutomationStatusVisual(
+                  modalIsDispatched ? 'sent' : selectedLeadForChat.status,
+                  {
+                    isBeingTyped: isSelectedLeadTyping,
+                    isQualified: modalIsQualified,
+                    hasReplied: modalHasReplied,
+                  }
+                );
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTakeover(selectedLeadForChat)}
-                    className={`pt-btn min-h-[38px] px-3 py-1 rounded-[10px] text-xs font-semibold border cursor-pointer ${
-                      selectedLeadForChat.human_takeover
-                        ? 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6]'
-                        : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
-                    }`}
-                  >
-                    {selectedLeadForChat.human_takeover ? 'Devolver IA' : 'Assumir'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRecordReplyForm({ phone: selectedLeadForChat.phone, message: '' });
-                      setIsRecordReplyModalOpen(true);
-                    }}
-                    className="hidden sm:inline-flex pt-btn min-h-[38px] px-3 py-1 rounded-[10px] bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs font-semibold items-center cursor-pointer"
-                  >
-                    + Simular resp.
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteLead(selectedLeadForChat)}
-                    aria-label="Excluir lead"
-                    className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center bg-white hover:bg-[#fdeeee] text-[#5e6e64] hover:text-[#cf4a48] border border-[#e1e8e3] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLeadForChat(null)}
-                    aria-label="Fechar chat"
-                    className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+                return (
+                  <div className="px-4 py-3.5 border-b border-[#e1e8e3] flex items-center justify-between gap-2 bg-[#f6f9f7]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[10px] bg-[#0a3d2a] text-[#7fe0b0] flex items-center justify-center font-mono font-semibold text-xs shrink-0">
+                        {selectedLeadForChat.company_name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h3 id="chat-modal-title" className="font-semibold text-sm text-[#111815] truncate">
+                            {nomeProprio(selectedLeadForChat.company_name)}
+                          </h3>
+                          <span
+                            style={{
+                              backgroundColor: modalVisual.fundo,
+                              color: modalVisual.tinta,
+                              borderColor: modalVisual.borda,
+                            }}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 shrink-0"
+                          >
+                            <span aria-hidden="true">{modalVisual.icone}</span>
+                            <span>{modalVisual.rotulo}</span>
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-[#5e6e64] tabular-nums truncate">
+                          {formatPhoneDisplay(selectedLeadForChat.phone)} ·{' '}
+                          {nomeProprio(selectedLeadForChat.city)}
+                        </p>
+                        {isSelectedLeadTyping && (
+                          <p className="text-[11px] font-medium text-[#0f6b43] flex items-center gap-1.5 mt-0.5">
+                            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-1" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-2" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1e9e63] animate-sine-dot-3" />
+                            </span>
+                            <span>digitando...</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTakeover(selectedLeadForChat)}
+                        className={`pt-btn min-h-[38px] px-3 py-1 rounded-[10px] text-xs font-semibold border cursor-pointer ${
+                          selectedLeadForChat.human_takeover
+                            ? 'bg-[#fdeeee] text-[#8a1f1d] border-[#f3c9c6]'
+                            : 'bg-white text-[#2b3a31] border-[#cdd9d1] hover:border-[#0f6b43]'
+                        }`}
+                      >
+                        {selectedLeadForChat.human_takeover ? 'Devolver IA' : 'Assumir'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecordReplyForm({ phone: selectedLeadForChat.phone, message: '' });
+                          setIsRecordReplyModalOpen(true);
+                        }}
+                        className="hidden sm:inline-flex pt-btn min-h-[38px] px-3 py-1 rounded-[10px] bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9] text-xs font-semibold items-center cursor-pointer"
+                      >
+                        + Simular resp.
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLead(selectedLeadForChat)}
+                        aria-label="Excluir lead"
+                        className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center bg-white hover:bg-[#fdeeee] text-[#5e6e64] hover:text-[#cf4a48] border border-[#e1e8e3] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLeadForChat(null)}
+                        aria-label="Fechar chat"
+                        className="pt-btn min-h-[38px] min-w-[38px] rounded-[10px] flex items-center justify-center text-[#5e6e64] hover:text-[#111815] border border-[#e1e8e3] bg-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Barra de Classificação Rápida do Lead */}
               <div className="px-4 py-2 bg-white border-b border-[#e1e8e3] flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[11px] font-semibold text-[#5e6e64]">
-                  Classificação:
+                  Estágio / Classificação:
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {(
                     [
                       {
+                        id: 'disparado',
+                        label: '✓ Disparado',
+                        status: 'sent' as AutomationLeadStatus,
+                        interest: 'unknown' as InterestLevel,
+                        isActive:
+                          selectedLeadForChat.status === 'sent' &&
+                          !selectedLeadForChat.last_reply_at,
+                        activeClass: 'bg-[#edf4fd] text-[#1d4c91] border-[#1d4c91]',
+                      },
+                      {
                         id: 'frio',
-                        label: '○ Frio',
+                        label: '○ Em conversa · Frio',
                         status: 'chatting' as AutomationLeadStatus,
                         interest: 'low' as InterestLevel,
                         isActive:
@@ -2455,7 +2693,7 @@ export function AutomationPanel({
                       },
                       {
                         id: 'morno',
-                        label: '◐ Morno',
+                        label: '◐ Em conversa · Morno',
                         status: 'chatting' as AutomationLeadStatus,
                         interest: 'medium' as InterestLevel,
                         isActive:

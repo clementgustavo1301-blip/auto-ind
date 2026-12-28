@@ -4,6 +4,7 @@ import {
   addAutomationMessage,
   getAutomationSettings,
   getAutomationLeads,
+  updateAutomationLead,
   addAutomationLog,
   persistCurrentlyTyping,
   resolveAutomationProfileId
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
       getAutomationMessages(phone),
       getAutomationLeads()
     ]);
-    const matchedLead = leads.find(l => isSamePhone(l.phone, phone)) || null;
+    let matchedLead = leads.find(l => isSamePhone(l.phone, phone)) || null;
 
     await persistCurrentlyTyping({
       phone,
@@ -72,6 +73,30 @@ export async function POST(request: Request) {
     // Salva mensagem manual como enviada por humano
     const message = await addAutomationMessage(phone, 'outbound', 'human', content);
 
+    // Se o lead ainda estava "Na fila" ('pending'), promove imediatamente para "Disparado" ('sent')
+    if ((sendResult.success || sendResult.queued) && matchedLead && matchedLead.status === 'pending') {
+      const nowIso = new Date().toISOString();
+      const dispatchedAt = matchedLead.dispatched_at || nowIso;
+      await updateAutomationLead(
+        matchedLead.phone,
+        {
+          status: 'sent',
+          dispatched_at: dispatchedAt
+        },
+        matchedLead.id
+      );
+      matchedLead = {
+        ...matchedLead,
+        status: 'sent',
+        dispatched_at: dispatchedAt
+      };
+      await addAutomationLog(
+        'dispatch',
+        `✉️ Mensagem manual enviada para ${matchedLead.company_name}. Status movido de Na fila para DISPARADO.`,
+        matchedLead.phone
+      );
+    }
+
     // Aprende automaticamente o estilo e resposta do operador humano (Gustavo / EcoPrev / Sérgio)
     try {
       const settings = await getAutomationSettings();
@@ -93,7 +118,11 @@ export async function POST(request: Request) {
       // Não bloqueia envio caso aprendizado falhe
     }
 
-    return NextResponse.json({ success: sendResult.success, message });
+    return NextResponse.json({
+      success: Boolean(sendResult.success || sendResult.queued),
+      message,
+      lead: matchedLead
+    });
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Erro ao enviar mensagem manual';
     return NextResponse.json(

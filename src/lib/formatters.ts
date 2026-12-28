@@ -200,7 +200,7 @@ export function getAutomationStatusVisual(
   if (status === 'sent') {
     return {
       icone: '✓',
-      rotulo: 'Enviado',
+      rotulo: 'Disparado',
       cor: '#3d7fe0',
       fundo: '#edf4fd',
       tinta: '#1d4c91',

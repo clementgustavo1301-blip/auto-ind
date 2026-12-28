@@ -140,7 +140,7 @@ export function OverviewPanel({
       const isDisq = lead.status === 'disqualified' || lead.interest_level === 'none';
       const isQual = !isDisq && (lead.status === 'qualified' || lead.interest_level === 'high');
       const isChat = !isDisq && !isQual && (lead.status === 'chatting' || Boolean(lead.last_reply_at));
-      const isSent = !isDisq && !isQual && !isChat && lead.status === 'sent';
+      const isSent = !isDisq && !isQual && !isChat && (lead.status === 'sent' || Boolean(lead.dispatched_at));
 
       if (isDisq) disqualified++;
       else if (isQual) {
@@ -741,7 +741,7 @@ export function OverviewPanel({
             fatias={[
               { id: 'qualified', rotulo: 'Qualificados', valor: stageStats.qualified, cor: '#34b27b' },
               { id: 'chatting', rotulo: 'Em conversa', valor: stageStats.chatting, cor: '#f0b040' },
-              { id: 'sent', rotulo: 'Aguardando resposta', valor: stageStats.sentOnly, cor: '#3d7fe0' },
+              { id: 'sent', rotulo: 'Disparados (aguardando)', valor: stageStats.sentOnly, cor: '#3d7fe0' },
               { id: 'pending', rotulo: 'Na fila', valor: stageStats.pending, cor: '#f3a27a' },
               { id: 'disq', rotulo: 'Sem interesse', valor: stageStats.disqualified, cor: '#c3ccc7' },
             ]}

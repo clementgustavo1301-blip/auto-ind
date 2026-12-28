@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getWhatsAppConfig, updateWhatsAppConfig } from '@/lib/whatsapp';
-import { getAutomationMetrics } from '@/lib/automation';
+import { getAutomationMetrics, saveAutomationSettings } from '@/lib/automation';
 
 export async function GET() {
   try {
@@ -31,6 +31,13 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const success = await updateWhatsAppConfig(body);
+
+    // Sincroniza daily_limit também com as configurações da automação para evitar divergência entre abas
+    const parsedDailyLimit = Number(body?.daily_limit);
+    if (!Number.isNaN(parsedDailyLimit) && parsedDailyLimit >= 1 && parsedDailyLimit <= 500) {
+      await saveAutomationSettings({ daily_limit: Math.round(parsedDailyLimit) }).catch(() => {});
+    }
+
     if (!success) {
       return NextResponse.json(
         { success: false, error: 'Falha ao atualizar parâmetros no microserviço' },
