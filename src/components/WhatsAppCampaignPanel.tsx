@@ -113,6 +113,13 @@ CREATE POLICY "Permitir anon" ON public.whatsapp_logs FOR ALL TO anon, authentic
 
 const HIGH_RESPONSE_TEMPLATES = [
   {
+    id: 'salt_direct',
+    tag: 'Sal Direto',
+    title: 'Fornecimento Direto de Sal',
+    preview: '"Fornecimento direto de sal (grosso, industrial, ensacado e a granel)..."',
+    body: '{{saudacao}}, tudo bem? 😊 Trabalho com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais.\n\nVi o trabalho da {{empresa}} em {{cidade}} — vocês estão cotando ou repondo estoque nos próximos dias? Se fizer sentido, posso te enviar uma tabela/cotação rápida por aqui mesmo.',
+  },
+  {
     id: 'curiosity',
     tag: 'Curiosidade',
     title: 'Curiosidade & Detalhe',

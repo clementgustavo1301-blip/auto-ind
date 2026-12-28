@@ -641,8 +641,9 @@ export function extractQualificationChecklist(
         leadContextNorm
       ) && !/\b(fazenda|gado|boi|bovino|pecuaria|confinamento|haras|nelore|cocho|animal|animais|rebanho)\b/.test(leadContextNorm);
 
-    // 1. Tipo de sal (pecuário/gado/mineral + industrial)
+    // 1. Tipo de sal (grosso, industrial, pecuário/gado/mineral)
     const saltTypesFound: string[] = [];
+    if (/\bsal\s*industrial\b|\bindustrial\b/.test(normAll)) saltTypesFound.push('sal industrial');
     if (/\bsal\s*branco\b|\bbranco\b|\bcomum\b|\bpecuario\b|\bpecuaria\b/.test(normAll)) saltTypesFound.push('sal branco pecuário');
     if (/\bmineral\b|\bproteinado\b|\bmineralizado\b/.test(normAll)) saltTypesFound.push('sal mineral / mistura');
     if (/\bgrosso\b/.test(normAll)) saltTypesFound.push('sal grosso');
@@ -671,26 +672,28 @@ export function extractQualificationChecklist(
     const hasQualitativeVolume = /\b(pouco volume|baixo volume|alto volume|bastante|varias toneladas|algumas toneladas|meia tonelada|uma tonelada|um big bag|dois big bags|rebanho grande|muito gado)\b/i.test(normAll);
     const volumeText = volMatch ? volMatch[1].trim() : (hasQualitativeVolume ? 'volume informado qualitativamente' : '');
 
-    // 3. Embalagem (saco 25kg / 30kg / 50kg / Big Bag / granel)
+    // 3. Embalagem / formato (ensacado 25kg/30kg/50kg, Big Bag 1.000kg ou a granel)
     let packagingText = '';
     if (/\bbig\s*bag|\b1000\s*kg|\b1\.?000\s*kg|\bbag\b/.test(normAll)) {
       packagingText = 'Big Bag 1.000kg';
-    } else if (/\b30\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
-      packagingText = 'saco 30kg';
-    } else if (/\b50\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
-      packagingText = 'saco 50kg';
-    } else if (/\b25\s*(?:kg|quilos?|kilos?)|\bsaco|\bsacaria|\bsaca|\bfardo/.test(normAll)) {
-      packagingText = 'saco 25kg';
     } else if (/\bgranel\b/.test(normAll)) {
       packagingText = 'a granel';
+    } else if (/\b30\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
+      packagingText = 'ensacado 30kg';
+    } else if (/\b50\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
+      packagingText = 'ensacado 50kg';
+    } else if (/\b25\s*(?:kg|quilos?|kilos?)|\bsaco|\bsacaria|\bsaca|\bfardo/.test(normAll)) {
+      packagingText = 'ensacado 25kg';
+    } else if (/\bensacad[oa]s?\b/.test(normAll)) {
+      packagingText = 'ensacado';
     }
 
     const saltTypesHint = isIndustrialOnly
-      ? 'grosso, moído, refinado ou micronizado'
-      : 'sal branco/pecuário, grosso, moído ou pra mistura de sal mineral';
+      ? 'grosso, industrial, moído ou refinado'
+      : 'grosso, industrial, branco/pecuário ou pra sal mineral';
     const packagingHint = isIndustrialOnly
-      ? 'saco de 25kg ou Big Bag de 1.000kg'
-      : 'saco de 25kg/30kg ou Big Bag de 1.000kg';
+      ? 'ensacado (25kg/50kg), Big Bag de 1.000kg ou a granel'
+      : 'ensacado (25kg/30kg), Big Bag de 1.000kg ou a granel';
 
     if (saltTypesFound.length > 0) {
       collected.push(`Tipo: ${saltTypesFound.join(', ')}`);
@@ -727,21 +730,21 @@ export function extractQualificationChecklist(
     // Monta a próxima pergunta ideal (focada SOMENTE no que ainda falta!)
     let nextQuestionReply = '';
     const priceAck = askedPriceOrQuoteNow
-      ? 'O valor varia certinho conforme o tipo de sal, o volume e a embalagem.'
+      ? 'Pra te mandar a tabela/cotação certinha, o valor varia conforme o tipo de sal, o volume e o formato.'
       : '';
 
     if (missingKeys.includes('salt_type') && missingKeys.includes('volume')) {
       nextQuestionReply = priceAck
-        ? `Que legal! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (${saltTypesHint}) e mais ou menos quanto por mês?`
-        : `Que legal! 😊 A gente fornece sal direto da distribuidora ${isIndustrialOnly ? 'pra indústrias' : 'pra criação de gado e animais'}.\n\nQual tipo de sal vocês mais usam aí na ${company} (${saltTypesHint}) e mais ou menos quanto por mês?`;
+        ? `Com certeza! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (${saltTypesHint}) e mais ou menos qual volume por pedido ou mês?`
+        : `Que legal! 😊 A gente trabalha com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade e constância na entrega.\n\nQual tipo de sal vocês mais usam aí na ${company} (${saltTypesHint}) e mais ou menos qual volume?`;
     } else if (missingKeys.includes('volume')) {
-      nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam comprar por mês ou por pedido${!packagingText ? ` e preferem em ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
+      nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam cotar por pedido ou mês${!packagingText ? ` e preferem ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
     } else if (missingKeys.includes('salt_type')) {
-      nextQuestionReply = `Legal, em torno de ${volumeText}! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí (${saltTypesHint})${!packagingText ? ` e costumam comprar em ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
+      nextQuestionReply = `Legal, em torno de ${volumeText}! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí (${saltTypesHint})${!packagingText ? ` e costumam comprar ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
     } else if (missingKeys.includes('packaging')) {
-      nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar em ${packagingHint}?`;
+      nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar ${packagingHint}?`;
     } else {
-      nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio montar uma cotação certinha pra ${company} e te mandar por aqui?`;
+      nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio te enviar a tabela/cotação certinha pra ${company} por aqui mesmo?`;
     }
 
     return {
@@ -1069,12 +1072,12 @@ function buildHowItWorksReply(
 
   if (profile === 'sergio') {
     if (checklist && !checklist.missingKeys.includes('salt_type') && !checklist.missingKeys.includes('volume') && checklist.missingKeys.includes('packaging')) {
-      return `É bem direto: a gente entrega sal pecuário e industrial direto da distribuidora (sacos de 25kg/30kg ou Big Bag de 1.000kg), com entrega combinada.\n\nVocês costumam comprar em saco de 25kg/30kg ou Big Bag de 1.000kg?`;
+      return `É bem direto: trabalhamos com fornecimento direto de sal (grosso, industrial, ensacado, Big Bag de 1.000kg e a granel), com foco em qualidade e constância na entrega.\n\nVocês costumam comprar ensacado (25kg/30kg), Big Bag ou a granel?`;
     }
     if (checklist?.isQualificationComplete) {
-      return `É bem direto: a gente entrega sal direto da distribuidora, com entrega combinada aí pra ${lead.city || 'sua região'}.\n\nPosso pedir pro Sérgio montar sua cotação certinha e te mandar por aqui?`;
+      return `É bem direto: trabalhamos com fornecimento direto de sal, com foco em qualidade, constância na entrega aí pra ${lead.city || 'sua região'} e boas condições comerciais.\n\nPosso pedir pro Sérgio te mandar a tabela/cotação rápida por aqui mesmo?`;
     }
-    return `É bem direto: a gente entrega sal pra gado e nutrição animal direto da distribuidora (sacos de 25kg/30kg ou Big Bag de 1.000kg), com entrega combinada.\n\nQual tipo de sal e volume médio por mês vocês usam aí na ${company} pra gente montar uma cotação?`;
+    return `É bem direto: trabalhamos com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais.\n\nQual tipo de sal e volume aproximado vocês usam aí na ${company} pra eu te enviar uma tabela/cotação rápida?`;
   }
 
   const closingQuestion = checklist?.isQualificationComplete
@@ -1245,7 +1248,7 @@ async function analyzeHeuristic(
   if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       return {
-        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio, da LeadCore Sal 😊\n\nA gente fornece sal direto da distribuidora pra criação de gado e animais (sal branco, grosso, moído e base pra sal mineral). Vocês costumam comprar sal aí na ${lead.company_name}?`,
+        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio 😊\n\nTrabalhamos com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais. Vocês estão cotando ou repondo estoque aí na ${lead.company_name}?`,
         interestLevel: 'low',
         qualificationStatus: 'chatting',
         intent: 'identity_check',
@@ -1289,20 +1292,20 @@ async function analyzeHeuristic(
   // 5. Dúvidas técnicas específicas por perfil (somente quando realmente perguntam sobre logística/detalhes!)
   if (profile === 'sergio') {
     const logisticsQuestionPatterns = ['pedido minimo', 'quantidade minima', 'frete', 'entrega', 'laudo', 'granulometria', 'prazo'];
-    const askedAboutPackaging = (normIncoming.includes('sacaria') || normIncoming.includes('big bag')) && combinedText.includes('?');
+    const askedAboutPackaging = (normIncoming.includes('sacaria') || normIncoming.includes('big bag') || normIncoming.includes('granel') || normIncoming.includes('ensacado')) && combinedText.includes('?');
     if (logisticsQuestionPatterns.some(p => normIncoming.includes(p)) || askedAboutPackaging) {
       const missingPrompt = checklist.missingKeys.includes('salt_type') && checklist.missingKeys.includes('volume')
-        ? `Qual tipo de sal e volume aproximado vocês costumam usar por mês na ${lead.company_name}?`
+        ? `Qual tipo de sal e volume aproximado vocês costumam cotar na ${lead.company_name}?`
         : checklist.missingKeys.includes('volume')
-          ? `Qual volume aproximado vocês costumam comprar por mês na ${lead.company_name}?`
+          ? `Qual volume aproximado vocês costumam comprar por pedido ou mês na ${lead.company_name}?`
           : checklist.missingKeys.includes('salt_type')
-            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (sal branco pecuário, grosso, moído ou pra mistura mineral)?`
+            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (grosso, industrial, branco/pecuário ou pra sal mineral)?`
             : checklist.missingKeys.includes('packaging')
-              ? 'Vocês preferem em saco de 25kg/30kg ou Big Bag de 1.000kg?'
-              : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
+              ? 'Vocês preferem ensacado (25kg/30kg), Big Bag de 1.000kg ou a granel?'
+              : `Posso pedir pro Sérgio enviar a tabela/cotação certinha pra ${lead.company_name} por aqui?`;
 
       return {
-        replyMessage: `A gente trabalha com sacos de 25kg/30kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
+        replyMessage: `Trabalhamos com sal ensacado (25kg/30kg/50kg), Big Bag de 1.000kg e a granel, com constância na entrega aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
