@@ -55,12 +55,12 @@ async function buildAdaptiveIndustrialQueries(
 
   if (segments.length === 0 || segments.includes('Todos os segmentos')) {
     return [
-      `indústria química e saneantes ${baseLocation}`,
-      `estação de tratamento de água e efluentes ${baseLocation}`,
-      `indústria de laticínios e frigorífico ${baseLocation}`,
-      `tinturaria e beneficiamento têxtil ${baseLocation}`,
-      `fábrica de alimentos e conservas ${baseLocation}`,
-      `curtume e indústria de couros ${baseLocation}`
+      `fazenda de gado e pecuária ${baseLocation}`,
+      `confinamento bovino e criação de boi ${baseLocation}`,
+      `fazenda agropecuária e haras ${baseLocation}`,
+      `casa agropecuária sal mineral e ração ${baseLocation}`,
+      `fábrica de ração e suplemento mineral ${baseLocation}`,
+      `indústria de laticínios e frigorífico ${baseLocation}`
     ];
   }
 
@@ -72,8 +72,42 @@ async function buildAdaptiveIndustrialQueries(
     queries.add(`${smartExp.expandedQuery} ${baseLocation}`);
 
     const s = segment.toLowerCase();
-    queries.add(`indústria ${segment} ${baseLocation}`);
-    queries.add(`fábrica de ${segment} ${baseLocation}`);
+    const isLivestockOrFarm =
+      s.includes('fazenda') ||
+      s.includes('gado') ||
+      s.includes('boi') ||
+      s.includes('bovino') ||
+      s.includes('pecuária') ||
+      s.includes('pecuaria') ||
+      s.includes('confinamento') ||
+      s.includes('haras') ||
+      s.includes('agropecuária') ||
+      s.includes('agropecuaria') ||
+      s.includes('criação') ||
+      s.includes('criacao') ||
+      s.includes('animal');
+
+    if (isLivestockOrFarm) {
+      queries.add(`${segment} ${baseLocation}`);
+      if (s.includes('fazenda') || s.includes('gado') || s.includes('boi') || s.includes('pecuár') || s.includes('pecuar')) {
+        queries.add(`fazenda de gado e pecuária ${baseLocation}`);
+        queries.add(`criação de gado bovino nelore ${baseLocation}`);
+      }
+      if (s.includes('confinamento')) {
+        queries.add(`confinamento de gado bovino ${baseLocation}`);
+        queries.add(`fazenda engorda de boi ${baseLocation}`);
+      }
+      if (s.includes('haras') || s.includes('criação') || s.includes('criacao')) {
+        queries.add(`haras e fazenda criação de animais ${baseLocation}`);
+      }
+      if (s.includes('agropecuár') || s.includes('agropecuar') || s.includes('nutrição') || s.includes('nutricao') || s.includes('sal mineral')) {
+        queries.add(`casa agropecuária e sal mineral ${baseLocation}`);
+        queries.add(`distribuidora de nutrição animal e ração ${baseLocation}`);
+      }
+    } else {
+      queries.add(`indústria ${segment} ${baseLocation}`);
+      queries.add(`fábrica de ${segment} ${baseLocation}`);
+    }
 
     if (s.includes('tratamento de água') || s.includes('saneamento') || s.includes('efluentes')) {
       queries.add(`estação de tratamento de água e efluentes ${baseLocation}`);
@@ -97,7 +131,7 @@ async function buildAdaptiveIndustrialQueries(
       queries.add(`curtume e beneficiamento de couro ${baseLocation}`);
     } else if (s.includes('pesca') || s.includes('pescado')) {
       queries.add(`frigorífico e beneficiamento de pescados ${baseLocation}`);
-    } else if (s.includes('ração') || s.includes('animal')) {
+    } else if (s.includes('ração') || s.includes('racao') || s.includes('sal mineral')) {
       queries.add(`fábrica de ração e suplemento mineral ${baseLocation}`);
     }
   }

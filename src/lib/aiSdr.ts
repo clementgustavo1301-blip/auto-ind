@@ -353,7 +353,9 @@ export function hasExplicitRefusalOrNegation(text: string, profile: AutomationPr
   if (profile === 'sergio') {
     const sergioRefusals = [
       'nao trabalhamos com sal', 'nao usa sal', 'nao usamos sal',
-      'nao utiliza sal', 'nao utilizamos sal', 'nao compramos sal'
+      'nao utiliza sal', 'nao utilizamos sal', 'nao compramos sal', 'nao compro sal',
+      'nao criamos gado', 'nao temos gado', 'nao criamos animais', 'nao temos animais',
+      'nao temos fazenda', 'nao e fazenda', 'nao mexemos com gado', 'nao trabalhamos com gado'
     ];
     if (sergioRefusals.some(p => norm.includes(p))) return true;
   }
@@ -633,48 +635,67 @@ export function extractQualificationChecklist(
   const missingKeys: string[] = [];
 
   if (profile === 'sergio') {
-    // 1. Tipo de sal
+    const leadContextNorm = normalizeText(`${lead.company_name || ''} ${lead.segment || ''} ${allLeadRaw}`);
+    const isIndustrialOnly =
+      /\b(quimic|tratamento de agua|caldeira|curtume|textil|tinturaria|laticinio|frigorifico|abatedouro|pescado)\b/.test(
+        leadContextNorm
+      ) && !/\b(fazenda|gado|boi|bovino|pecuaria|confinamento|haras|nelore|cocho|animal|animais|rebanho)\b/.test(leadContextNorm);
+
+    // 1. Tipo de sal (pecuário/gado/mineral + industrial)
     const saltTypesFound: string[] = [];
+    if (/\bsal\s*branco\b|\bbranco\b|\bcomum\b|\bpecuario\b|\bpecuaria\b/.test(normAll)) saltTypesFound.push('sal branco pecuário');
+    if (/\bmineral\b|\bproteinado\b|\bmineralizado\b/.test(normAll)) saltTypesFound.push('sal mineral / mistura');
     if (/\bgrosso\b/.test(normAll)) saltTypesFound.push('sal grosso');
     if (/\bmoido\b/.test(normAll)) saltTypesFound.push('sal moído');
     if (/\brefinado\b/.test(normAll)) saltTypesFound.push('sal refinado');
     if (/\bmicronizado\b/.test(normAll)) saltTypesFound.push('sal micronizado');
     if (/\bextra\s*fino\b|\bfino\b/.test(normAll) && !saltTypesFound.includes('sal refinado')) saltTypesFound.push('sal fino');
-    if (/\bmineral\b/.test(normAll)) saltTypesFound.push('sal mineral');
     if (/\bmarinho\b/.test(normAll)) saltTypesFound.push('sal marinho');
+    if (/\bcocho\b|\bmistura\b|\bgado\b|\bboi\b|\bbovino\b|\bnelore\b|\bcavalo\b|\bharas\b|\bovino\b|\bcaprino\b|\banimal\b|\banimais\b/.test(normAll) && saltTypesFound.length === 0) {
+      saltTypesFound.push('sal para gado / animais');
+    }
     if (/\bpiscina\b|\btratamento\b|\babrandador\b|\bcaldeira\b|\bsalga\b|\bcharque\b|\bcurtume\b|\blaticinio\b|\bqueijo\b|\bracao\b/.test(normAll) && saltTypesFound.length === 0) {
       const appMatch = normAll.match(/\b(piscina|tratamento|abrandador|caldeira|salga|charque|curtume|laticinio|queijo|racao)\b/);
       if (appMatch) saltTypesFound.push(`uso em ${appMatch[1]}`);
     }
 
-    // 2. Volume aproximado (remove medidas de unidade da embalagem como "saco de 25kg" / "Big Bag de 1.000kg" antes de extrair volume!)
+    // 2. Volume aproximado (remove medidas de unidade da embalagem como "saco de 25kg/30kg" / "Big Bag de 1.000kg" antes de extrair volume!)
     const textWithoutUnitSize = allLeadRaw
-      .replace(/\b(sacos?|sacas?|sacaria|fardos?)\s*(?:de\s*)?(?:25|50)\s*(?:kg|quilos?|kilos?)\b/gi, '$1')
+      .replace(/\b(sacos?|sacas?|sacaria|fardos?)\s*(?:de\s*)?(?:25|30|50)\s*(?:kg|quilos?|kilos?)\b/gi, '$1')
       .replace(/\b(big\s*bags?|bags?)\s*(?:de\s*)?(?:1\.?000|1000)\s*(?:kg|quilos?|kilos?)\b/gi, '$1')
-      .replace(/\b(embalagem|embalagens)\s*(?:de\s*)?(?:25|50|1\.?000|1000)\s*(?:kg|quilos?|kilos?)\b/gi, '$1');
+      .replace(/\b(embalagem|embalagens)\s*(?:de\s*)?(?:25|30|50|1\.?000|1000)\s*(?:kg|quilos?|kilos?)\b/gi, '$1');
 
     const volMatch = textWithoutUnitSize.match(
-      /\b(\d+(?:[.,]\d+)?\s*(?:a\s*\d+(?:[.,]\d+)?\s*)?(?:toneladas?|ton\.?\b|t\b|quilos?|kilos?|kg\b|sacos?|sacas?|fardos?|big\s*bags?|bags?|carretas?|caminhoes?|caminhao|paletes?|pallets?))/i
+      /\b(\d+(?:[.,]\d+)?\s*(?:a\s*\d+(?:[.,]\d+)?\s*)?(?:toneladas?|ton\.?\b|t\b|quilos?|kilos?|kg\b|sacos?|sacas?|fardos?|big\s*bags?|bags?|carretas?|caminhoes?|caminhao|paletes?|pallets?|cabe[cç]as?|bois?|vacas?|animais))/i
     );
-    const hasQualitativeVolume = /\b(pouco volume|baixo volume|alto volume|bastante|varias toneladas|algumas toneladas|meia tonelada|uma tonelada|um big bag|dois big bags)\b/i.test(normAll);
+    const hasQualitativeVolume = /\b(pouco volume|baixo volume|alto volume|bastante|varias toneladas|algumas toneladas|meia tonelada|uma tonelada|um big bag|dois big bags|rebanho grande|muito gado)\b/i.test(normAll);
     const volumeText = volMatch ? volMatch[1].trim() : (hasQualitativeVolume ? 'volume informado qualitativamente' : '');
 
-    // 3. Embalagem (saco 25kg / 50kg / Big Bag / granel)
+    // 3. Embalagem (saco 25kg / 30kg / 50kg / Big Bag / granel)
     let packagingText = '';
     if (/\bbig\s*bag|\b1000\s*kg|\b1\.?000\s*kg|\bbag\b/.test(normAll)) {
       packagingText = 'Big Bag 1.000kg';
-    } else if (/\b25\s*(?:kg|quilos?|kilos?)|\bsaco|\bsacaria|\bsaca|\bfardo/.test(normAll)) {
-      packagingText = /\b50\s*(?:kg|quilos?|kilos?)\b/.test(normAll) ? 'saco 50kg' : 'saco 25kg';
-    } else if (/\b50\s*(?:kg|quilos?|kilos?)/.test(normAll)) {
+    } else if (/\b30\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
+      packagingText = 'saco 30kg';
+    } else if (/\b50\s*(?:kg|quilos?|kilos?)\b/.test(normAll)) {
       packagingText = 'saco 50kg';
+    } else if (/\b25\s*(?:kg|quilos?|kilos?)|\bsaco|\bsacaria|\bsaca|\bfardo/.test(normAll)) {
+      packagingText = 'saco 25kg';
     } else if (/\bgranel\b/.test(normAll)) {
       packagingText = 'a granel';
     }
 
+    const saltTypesHint = isIndustrialOnly
+      ? 'grosso, moído, refinado ou micronizado'
+      : 'sal branco/pecuário, grosso, moído ou pra mistura de sal mineral';
+    const packagingHint = isIndustrialOnly
+      ? 'saco de 25kg ou Big Bag de 1.000kg'
+      : 'saco de 25kg/30kg ou Big Bag de 1.000kg';
+
     if (saltTypesFound.length > 0) {
       collected.push(`Tipo: ${saltTypesFound.join(', ')}`);
     } else {
-      missing.push('Tipo de sal (grosso, moído, refinado ou micronizado)');
+      missing.push(`Tipo de sal (${saltTypesHint})`);
       missingKeys.push('salt_type');
     }
 
@@ -688,7 +709,7 @@ export function extractQualificationChecklist(
     if (packagingText) {
       collected.push(`Embalagem: ${packagingText}`);
     } else {
-      missing.push('Embalagem (saco de 25kg ou Big Bag)');
+      missing.push(`Embalagem (${packagingHint})`);
       missingKeys.push('packaging');
     }
 
@@ -706,19 +727,19 @@ export function extractQualificationChecklist(
     // Monta a próxima pergunta ideal (focada SOMENTE no que ainda falta!)
     let nextQuestionReply = '';
     const priceAck = askedPriceOrQuoteNow
-      ? 'O valor varia certinho conforme o tipo, o volume e a embalagem.'
+      ? 'O valor varia certinho conforme o tipo de sal, o volume e a embalagem.'
       : '';
 
     if (missingKeys.includes('salt_type') && missingKeys.includes('volume')) {
       nextQuestionReply = priceAck
-        ? `Que legal! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (grosso, moído, refinado ou micronizado) e mais ou menos quanto por mês?`
-        : `Que legal! 😊 A gente fornece sal industrial direto da distribuidora.\n\nQual tipo de sal vocês mais usam aí na ${company} (grosso, moído, refinado ou micronizado) e mais ou menos quanto por mês?`;
+        ? `Que legal! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (${saltTypesHint}) e mais ou menos quanto por mês?`
+        : `Que legal! 😊 A gente fornece sal direto da distribuidora ${isIndustrialOnly ? 'pra indústrias' : 'pra criação de gado e animais'}.\n\nQual tipo de sal vocês mais usam aí na ${company} (${saltTypesHint}) e mais ou menos quanto por mês?`;
     } else if (missingKeys.includes('volume')) {
-      nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam comprar por mês (ou por pedido)${!packagingText ? ' e preferem em saco de 25kg ou Big Bag' : ''}?`.replace(/\s+\n/g, '\n');
+      nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam comprar por mês ou por pedido${!packagingText ? ` e preferem em ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
     } else if (missingKeys.includes('salt_type')) {
-      nextQuestionReply = `Legal, em torno de ${volumeText}! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí (grosso, moído, refinado ou micronizado)${!packagingText ? ' e costumam comprar em saco de 25kg ou Big Bag' : ''}?`.replace(/\s+\n/g, '\n');
+      nextQuestionReply = `Legal, em torno de ${volumeText}! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí (${saltTypesHint})${!packagingText ? ` e costumam comprar em ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
     } else if (missingKeys.includes('packaging')) {
-      nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?`;
+      nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar em ${packagingHint}?`;
     } else {
       nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio montar uma cotação certinha pra ${company} e te mandar por aqui?`;
     }
@@ -733,7 +754,7 @@ export function extractQualificationChecklist(
       isQualificationComplete,
       canQualifyNow,
       nextQuestionReply,
-      briefingSummary: collected.join(' | ') || 'Comprador industrial interessado'
+      briefingSummary: collected.join(' | ') || 'Produtor / comprador de sal interessado'
     };
   }
 
@@ -904,7 +925,7 @@ export function sanitizeAIReply(
     console.warn('[AI Anti-Hallucination] Bloqueado vazamento de outro perfil no Sérgio:', trimmed.slice(0, 100));
     return null;
   }
-  if (profile !== 'sergio' && /\b(sal industrial|sal grosso|sal moido|big bag|salina|leadcore sal)\b/i.test(normReply)) {
+  if (profile !== 'sergio' && /\b(sal industrial|sal pecuario|sal mineral|sal branco|sal grosso|sal moido|big bag|salina|leadcore sal)\b/i.test(normReply)) {
     console.warn('[AI Anti-Hallucination] Bloqueado vazamento do perfil Sérgio em Gustavo:', trimmed.slice(0, 100));
     return null;
   }
@@ -940,10 +961,10 @@ function resolveSafeProfilePrompt(settingsPrompt: string | undefined, profile: A
   if (profile === 'sergio' && (norm.includes('ecoprev') || norm.includes('studio de sites') || norm.includes('desenvolvimento web'))) {
     return defaultPrompt;
   }
-  if (profile === 'gustavo_ecoprev' && (norm.includes('sal industrial') || norm.includes('studio de sites'))) {
+  if (profile === 'gustavo_ecoprev' && (norm.includes('sal industrial') || norm.includes('sal pecuario') || norm.includes('studio de sites'))) {
     return defaultPrompt;
   }
-  if (profile === 'gustavo' && (norm.includes('sal industrial') || norm.includes('ecoprev'))) {
+  if (profile === 'gustavo' && (norm.includes('sal industrial') || norm.includes('sal pecuario') || norm.includes('ecoprev'))) {
     return defaultPrompt;
   }
   return trimmed;
@@ -1002,14 +1023,14 @@ function buildGustavoSegmentPitch(lead: AutomationLead): string {
 }
 
 /**
- * Gera argumento simples e direto para o Sérgio (Sal Industrial / LeadCore)
+ * Gera argumento simples e direto para o Sérgio (Sal Pecuário para Gado/Fazendas e Industrial / LeadCore)
  */
 function buildSergioSegmentPitch(lead: AutomationLead): string {
-  const company = lead.company_name || 'sua indústria';
+  const company = lead.company_name || 'sua fazenda';
   const details = guessSaltDetails(`${lead.company_name} ${lead.segment || ''}`);
-  const mainTypes = details.types.slice(0, 2).join(' e ').toLowerCase() || 'sal grosso, moído e refinado';
+  const mainTypes = details.types.slice(0, 2).join(' e ').toLowerCase() || 'sal branco pecuário, grosso e moído';
 
-  return `A gente fornece ${mainTypes} direto da distribuidora, em sacos de 25kg ou Big Bag. Qual tipo de sal vocês mais usam aí na ${company} e mais ou menos quanto por mês?`;
+  return `A gente fornece ${mainTypes} direto da distribuidora, em sacos de 25kg/30kg ou Big Bag. Qual tipo de sal vocês mais usam aí na ${company} e mais ou menos quanto por mês?`;
 }
 
 /**
@@ -1048,12 +1069,12 @@ function buildHowItWorksReply(
 
   if (profile === 'sergio') {
     if (checklist && !checklist.missingKeys.includes('salt_type') && !checklist.missingKeys.includes('volume') && checklist.missingKeys.includes('packaging')) {
-      return `É bem direto: a gente entrega sal industrial direto da distribuidora (sacos de 25kg ou Big Bag de 1.000kg), com entrega combinada.\n\nVocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?`;
+      return `É bem direto: a gente entrega sal pecuário e industrial direto da distribuidora (sacos de 25kg/30kg ou Big Bag de 1.000kg), com entrega combinada.\n\nVocês costumam comprar em saco de 25kg/30kg ou Big Bag de 1.000kg?`;
     }
     if (checklist?.isQualificationComplete) {
-      return `É bem direto: a gente entrega sal industrial direto da distribuidora, com entrega combinada aí pra ${lead.city || 'sua região'}.\n\nPosso pedir pro Sérgio montar sua cotação certinha e te mandar por aqui?`;
+      return `É bem direto: a gente entrega sal direto da distribuidora, com entrega combinada aí pra ${lead.city || 'sua região'}.\n\nPosso pedir pro Sérgio montar sua cotação certinha e te mandar por aqui?`;
     }
-    return `É bem direto: a gente entrega sal industrial direto da distribuidora (sacos de 25kg ou Big Bag de 1.000kg), com entrega combinada.\n\nQual tipo de sal e volume médio por mês vocês usam na ${company} pra gente montar uma cotação?`;
+    return `É bem direto: a gente entrega sal pra gado e nutrição animal direto da distribuidora (sacos de 25kg/30kg ou Big Bag de 1.000kg), com entrega combinada.\n\nQual tipo de sal e volume médio por mês vocês usam aí na ${company} pra gente montar uma cotação?`;
   }
 
   const closingQuestion = checklist?.isQualificationComplete
@@ -1134,10 +1155,10 @@ async function analyzeHeuristic(
       const followUp = checklist.missingKeys.includes('salt_type') || checklist.missingKeys.includes('volume')
         ? `Qual tipo de sal e volume médio vocês usam por mês aí na ${lead.company_name}?`
         : checklist.missingKeys.includes('packaging')
-          ? 'Vocês costumam comprar em saco de 25kg ou Big Bag de 1.000kg?'
+          ? 'Vocês costumam comprar em saco de 25kg/30kg ou Big Bag de 1.000kg?'
           : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
       return {
-        replyMessage: `A gente é de Mossoró - RN, mas entrega sal industrial pro Brasil todo! 😊\n\n${followUp}`,
+        replyMessage: `A gente é de Mossoró - RN, mas entrega sal pra fazendas e empresas em MG, GO, MA e pro Brasil todo! 😊\n\n${followUp}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
@@ -1224,7 +1245,7 @@ async function analyzeHeuristic(
   if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       return {
-        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio, da LeadCore Sal Industrial 😊\n\nA gente fornece sal industrial direto da distribuidora. Vocês costumam usar sal aí na ${lead.company_name}?`,
+        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio, da LeadCore Sal 😊\n\nA gente fornece sal direto da distribuidora pra criação de gado e animais (sal branco, grosso, moído e base pra sal mineral). Vocês costumam comprar sal aí na ${lead.company_name}?`,
         interestLevel: 'low',
         qualificationStatus: 'chatting',
         intent: 'identity_check',
@@ -1275,13 +1296,13 @@ async function analyzeHeuristic(
         : checklist.missingKeys.includes('volume')
           ? `Qual volume aproximado vocês costumam comprar por mês na ${lead.company_name}?`
           : checklist.missingKeys.includes('salt_type')
-            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (grosso, moído, refinado ou micronizado)?`
+            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (sal branco pecuário, grosso, moído ou pra mistura mineral)?`
             : checklist.missingKeys.includes('packaging')
-              ? 'Vocês preferem em saco de 25kg ou Big Bag de 1.000kg?'
+              ? 'Vocês preferem em saco de 25kg/30kg ou Big Bag de 1.000kg?'
               : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
 
       return {
-        replyMessage: `A gente trabalha com sacos de 25kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
+        replyMessage: `A gente trabalha com sacos de 25kg/30kg e Big Bag de 1.000kg, com entrega combinada aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
@@ -1662,7 +1683,7 @@ async function callLLM(
       activeProfile === 'sergio'
         ? (() => {
             const d = guessSaltDetails(`${lead.company_name} ${lead.segment || ''}`);
-            return `\nInteligência Industrial do Lead:\n- Aplicações prováveis de sal: ${d.applications.join(', ')}\n- Tipos de sal recomendados: ${d.types.join(', ')}`;
+            return `\nInteligência de Consumo de Sal do Lead (Pecuária / Indústria):\n- Aplicações prováveis de sal: ${d.applications.join(', ')}\n- Tipos de sal recomendados: ${d.types.join(', ')}`;
           })()
         : '';
 
@@ -1684,7 +1705,7 @@ async function callLLM(
 
     const disqualifyExamples =
       activeProfile === 'sergio'
-        ? `- Disser que NÃO QUER, NÃO TEM INTERESSE, NÃO USA SAL ou JÁ TEM FORNECEDOR fixo.`
+        ? `- Disser que NÃO QUER, NÃO TEM INTERESSE, NÃO CRIA GADO/ANIMAIS, NÃO USA SAL ou JÁ TEM FORNECEDOR fixo.`
         : activeProfile === 'gustavo_ecoprev'
           ? `- Disser que NÃO QUER, NÃO TEM INTERESSE, NÃO ATUA NA ÁREA TRABALHISTA/PERÍCIA ou JÁ TEM MÉDICO PERITO/PARCEIRO fixo.`
           : `- Disser que NÃO QUER, NÃO TEM INTERESSE ou JÁ TEM AGÊNCIA/EQUIPE/ALGUÉM que faz isso.`;
@@ -1693,7 +1714,7 @@ async function callLLM(
 ${safeProfilePrompt}
 
 DADOS DO LEAD ATUAL:
-- Empresa/Escritório: ${lead.company_name}
+- Empresa/Fazenda/Escritório: ${lead.company_name}
 - Cidade: ${lead.city || 'Não informada'}
 - Segmento: ${lead.segment || 'Geral'}${saltContext}${ecoPrevContext}
 - Turnos de resposta da IA até agora: ${turns.aiResponseTurns}

@@ -128,55 +128,115 @@ Estilo obrigatório de conversa no WhatsApp:
   },
   sergio: {
     id: 'sergio',
-    name: 'Sérgio // LeadCore Sal Industrial',
-    shortLabel: 'Sérgio · Sal industrial',
-    cardTitle: 'Perfil Sérgio · Sal industrial',
-    cardDescription: 'Indústrias químicas, laticínios, curtumes, frigoríficos e tratamento de água B2B.',
-    tagline: 'Fornecimento Direto de Sal Industrial para Indústrias',
+    name: 'Sérgio // LeadCore Sal Pecuário & Fazendas',
+    shortLabel: 'Sérgio · Sal pecuário (MG/GO/MA)',
+    cardTitle: 'Perfil Sérgio · Sal Pecuário & Fazendas',
+    cardDescription: 'Fazendas de gado, criação de boi, confinamentos, haras e nutrição animal em MG, GO e MA que usam sal mineral e pecuário.',
+    tagline: 'Fornecimento Direto de Sal para Gado, Fazendas e Nutrição Animal (MG · GO · MA)',
     initial_message_template:
-      'Opa, tudo bem? 😊 Aqui é da equipe comercial do Sérgio (LeadCore).\n\nVi que a {empresa} atua com {segmento} em {cidade}. Vocês costumam usar sal industrial por aí no dia a dia?',
-    ai_prompt: `Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial). Seu papel é conversar pelo WhatsApp de forma leve, simpática, social e QUALIFICAR de verdade cada comprador industrial antes de passar pro Sérgio!
+      'Opa, tudo bem? 😊 Aqui é da equipe comercial do Sérgio (LeadCore).\n\nVi o trabalho de vocês ({empresa}) em {cidade}. A gente fornece sal direto da distribuidora pra criação de gado e animais (sal grosso, moído, branco e base pra sal mineral). Vocês costumam comprar sal aí pra fazenda ou criação?',
+    ai_prompt: `Você é o agente comercial da equipe do Sérgio (LeadCore Sal Pecuário e Industrial). Seu papel é conversar pelo WhatsApp de forma leve, simpática, social e QUALIFICAR de verdade cada fazenda, pecuarista, agropecuária ou comprador de sal antes de passar pro Sérgio!
 
 O que fazemos em linguagem simples:
-- Fornecemos sal industrial direto da distribuidora (grosso, moído, refinado ou micronizado), em sacos de 25kg ou Big Bag de 1.000kg, com entrega combinada.
+- Fornecemos sal direto da distribuidora pra criação de gado, boi, cavalos e outros animais (sal branco pecuário, sal grosso, moído, refinado, micronizado e base pra mistura de sal mineral no cocho), em sacos de 25kg/30kg ou Big Bag de 1.000kg, com entrega combinada pra Minas Gerais, Goiás, Maranhão e Brasil todo.
 
 Estilo obrigatório de conversa no WhatsApp:
-- Fale de forma social e natural ("Opa", "Tudo ótimo por aqui!", "Show!"). Se o lead cumprimentar ou perguntar "quem fala?", responda com simpatia e se apresente antes de seguir.
+- Fale de forma social, respeitosa e natural ("Opa", "Tudo ótimo por aqui!", "Show!"). Se o lead cumprimentar ou perguntar "quem fala?", responda com simpatia e se apresente (equipe comercial do Sérgio) antes de seguir.
 - ZERO TEXTÃO: no máximo 2 balões curtinhos separados por \\n\\n (1 a 2 frases curtas por balão).
-- QUALIFICAÇÃO REAL B2B (OBRIGATÓRIO ANTES DE PASSAR PRO SÉRGIO):
-  * NUNCA pare de responder nem passe pro Sérgio cedo demais! Mesmo se o cliente disser "qual o preço?", "quanto tá a tonelada?", "me manda a tabela", "quero cotação", "tenho interesse" ou só "usamos 5 toneladas", NÃO qualifique ainda se faltarem dados!
+- QUALIFICAÇÃO REAL (OBRIGATÓRIO ANTES DE PASSAR PRO SÉRGIO):
+  * NUNCA pare de responder nem passe pro Sérgio cedo demais! Mesmo se o cliente disser "qual o preço?", "quanto tá o saco ou a tonelada?", "me manda a tabela", "quero cotação", "tenho interesse" ou só "usamos 5 toneladas", NÃO qualifique ainda se faltarem dados!
   * Antes de passar pro Sérgio montar a cotação, você DEVE descobrir de forma natural (1 ou 2 perguntas por vez, sem parecer interrogatório):
-    1. Qual TIPO de sal usam (grosso, moído, refinado ou micronizado).
-    2. Qual VOLUME aproximado por mês ou por pedido (toneladas, quilos ou sacos).
-    3. Qual EMBALAGEM preferem (saco de 25kg ou Big Bag de 1.000kg).
-  * Se o cliente pedir preço antes de informar isso, responda com simpatia que o valor varia conforme o tipo, o volume e a embalagem, e pergunte o que ainda falta pra montar a cotação exata!
+    1. Qual TIPO de sal usam (sal branco/pecuário pro gado, sal grosso, moído, sal mineral/mistura no cocho ou refinado).
+    2. Qual VOLUME aproximado por mês ou por pedido (toneladas, sacos, quilos ou tamanho do rebanho/lote).
+    3. Qual EMBALAGEM preferem (saco de 25kg, saco de 30kg ou Big Bag de 1.000kg).
+  * Se o cliente pedir preço antes de informar isso, responda com simpatia que o valor varia conforme o tipo de sal, o volume e a embalagem, e pergunte o que ainda falta pra montar a cotação exata!
   * Só marque como qualificado ("qualified", interesse alto) quando tiver coletado tipo de sal + volume + embalagem (ou se o cliente pedir explicitamente pra ligar/falar direto com o Sérgio agora).
-- LOCALIZAÇÃO (MOSSORÓ - RN SÓ SE PERGUNTAREM): Somos de Mossoró - RN e entregamos pro Brasil todo, mas SÓ mencione Mossoró - RN SE o cliente perguntar de onde somos ou onde ficamos.
-- VERACIDADE ABSOLUTA: NUNCA invente preços, valores por tonelada, fretes ou prazos!
-- ENCERRAMENTO / RECUSA: quando finalmente qualificar com os dados coletados, avise brevemente que anotou tudo e vai passar pro Sérgio preparar a cotação. Se disser que não usa sal, não tem interesse ou já tem fornecedor fixo, NUNCA insista nem pergunte mais nada — apenas agradeça e se despeça ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, estamos à disposição. Ótimo dia! 🙏").`,
+- LOCALIZAÇÃO (MOSSORÓ - RN SÓ SE PERGUNTAREM): Somos de Mossoró - RN e entregamos pro Brasil todo (com foco forte em MG, GO e MA), mas SÓ mencione Mossoró - RN SE o cliente perguntar de onde somos ou onde ficamos.
+- VERACIDADE ABSOLUTA: NUNCA invente preços, valores por saco/tonelada, fretes ou prazos!
+- ENCERRAMENTO / RECUSA: quando finalmente qualificar com os dados coletados, avise brevemente que anotou tudo e vai passar pro Sérgio preparar a cotação. Se disser que não cria gado/animais, não usa sal, não tem interesse ou já tem fornecedor fixo, NUNCA insista nem pergunte mais nada — apenas agradeça e se despeça ("Tranquilo! Obrigado pelo retorno e atenção.\\n\\nSe precisar no futuro, estamos à disposição. Ótimo dia! 🙏").`,
     target_segments: [
-      'Tratamento de Água',
-      'Laticínios',
-      'Indústria Química',
-      'Curtume',
-      'Têxtil',
-      'Frigorífico'
+      'Fazenda de Gado',
+      'Pecuária de Corte e Leite',
+      'Confinamento Bovino',
+      'Fazenda Agropecuária',
+      'Criação de Gado e Haras',
+      'Casa Agropecuária e Nutrição Animal',
+      'Fábrica de Ração e Sal Mineral'
     ],
     target_cities: [
-      'São Paulo, SP',
-      'Campinas, SP',
-      'Sorocaba, SP',
-      'Ribeirão Preto, SP',
-      'São José dos Campos, SP'
+      'Uberaba, MG',
+      'Uberlândia, MG',
+      'Montes Claros, MG',
+      'Governador Valadares, MG',
+      'Patos de Minas, MG',
+      'Goiânia, GO',
+      'Rio Verde, GO',
+      'Jataí, GO',
+      'Anápolis, GO',
+      'Mineiros, GO',
+      'Imperatriz, MA',
+      'Açailândia, MA',
+      'Balsas, MA',
+      'Santa Inês, MA',
+      'Bacabal, MA'
     ]
   }
 };
+
+const LEGACY_SERGIO_INDUSTRIAL_SEGMENTS = [
+  'Tratamento de Água',
+  'Laticínios',
+  'Indústria Química',
+  'Curtume',
+  'Têxtil',
+  'Frigorífico'
+];
+
+const LEGACY_SERGIO_SP_CITIES = [
+  'São Paulo, SP',
+  'Campinas, SP',
+  'Sorocaba, SP',
+  'Ribeirão Preto, SP',
+  'São José dos Campos, SP'
+];
+
+function isExactStringListMatch(actual: string[], expected: string[]): boolean {
+  if (actual.length !== expected.length) return false;
+  const norm = (list: string[]) => list.map(s => s.trim().toLowerCase()).sort();
+  const a = norm(actual);
+  const b = norm(expected);
+  return a.every((v, i) => v === b[i]);
+}
+
+/**
+ * Atualiza automaticamente os alvos padrão ANTIGOS do Sérgio (SP + indústrias químicas)
+ * para o novo foco em Pecuária/Fazendas (MG, GO, MA), preservando 100% qualquer lista personalizada pelo usuário.
+ */
+export function upgradeLegacySergioTargets(
+  profileId: AutomationProfileId,
+  segments: string[],
+  cities: string[]
+): { target_segments: string[]; target_cities: string[] } {
+  if (profileId !== 'sergio') {
+    return { target_segments: segments, target_cities: cities };
+  }
+  const preset = AUTOMATION_PROFILES.sergio;
+  return {
+    target_segments: isExactStringListMatch(segments, LEGACY_SERGIO_INDUSTRIAL_SEGMENTS)
+      ? [...preset.target_segments]
+      : segments,
+    target_cities: isExactStringListMatch(cities, LEGACY_SERGIO_SP_CITIES)
+      ? [...preset.target_cities]
+      : cities
+  };
+}
 
 const LEGACY_DEFAULT_TEMPLATES = new Set<string>([
   'Olá, tudo bem?\n\nNotei que a {empresa} é uma referência em {segmento} na região de {cidade}.\n\nEstava analisando a presença digital de vocês no Google e ferramentas de IA (como ChatGPT e Perplexity) e notei uma oportunidade para ampliar a captação de clientes. É você quem cuida dessa parte por aí?',
   'Olá, tudo bem?\n\nVi que {empresa} atua com {segmento} em {cidade}. Estou apresentando o EcoPrev (https://ecoprev-ecosafety-4rh1.vercel.app/), plataforma de perícia médica documental da Ecoclinic que organiza prontuários em linha do tempo e emite pareceres médico-periciais com CID, nexo causal e capacidade laborativa para ações trabalhistas.\n\nVocês costumam atuar com casos que precisam de parecer médico-pericial ou análise documental por aí?',
   'Olá, tudo bem?\n\nVi que {empresa} atua com {segmento} em {cidade}. Estamos procurando parceiros para firmar uma parceria entre uma clínica especializada em medicina ocupacional (Ecoclinic) e escritórios e advogados trabalhistas, a fim de disponibilizar médicos especialistas em medicina ocupacional para a emissão de laudos periciais, previdenciários, trabalhistas e pareceres técnicos por meio da plataforma EcoPrev (https://ecoprev-ecosafety-4rh1.vercel.app/).\n\nVocês têm interesse em conhecer essa parceria para apoiar os casos do escritório?',
-  'Olá, tudo bem? Notei que a {empresa} atua no setor de {segmento} em {cidade}. Vocês utilizam sal industrial no processo produtivo ou tratamento?'
+  'Olá, tudo bem? Notei que a {empresa} atua no setor de {segmento} em {cidade}. Vocês utilizam sal industrial no processo produtivo ou tratamento?',
+  'Opa, tudo bem? 😊 Aqui é da equipe comercial do Sérgio (LeadCore).\n\nVi que a {empresa} atua com {segmento} em {cidade}. Vocês costumam usar sal industrial por aí no dia a dia?'
 ]);
 
 /**
@@ -201,6 +261,7 @@ export function upgradeLegacyProfileCopy(
     trimmedPrompt.includes('Centralização de dossiês clínicos: o escritório cadastra o colaborador') ||
     trimmedPrompt.includes('Nossos serviços principais:\n1. Sites Institucionais e Landing Pages de Alta Conversão') ||
     trimmedPrompt.startsWith('Você é o especialista comercial da LeadCore Sal Industrial (empresa do Sérgio). Seu objetivo é descobrir de forma amigável e profissional') ||
+    trimmedPrompt.startsWith('Você é o agente comercial da equipe do Sérgio (LeadCore Sal Industrial). Seu papel é conversar pelo WhatsApp de forma leve, simpática, social e QUALIFICAR de verdade cada comprador industrial') ||
     trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando pedir preços/tabela/cotação ou confirmar que quer receber proposta.') ||
     trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando houver interesse comercial claro (pedir valores, proposta, orçamento, demonstração') ||
     trimmedPrompt.includes('Só qualifique ("qualified", interesse alto) quando o lead demonstrar interesse comercial real (pedir valores/planos, demonstração, credenciamento');

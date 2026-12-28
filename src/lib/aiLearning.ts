@@ -138,6 +138,54 @@ const GUSTAVO_ECOPREV_QUERY_EXPANSIONS: Record<string, string[]> = {
  * Focado em processos produtivos reais que consomem toneladas de sal (NaCl) por mês.
  */
 const SERGIO_QUERY_EXPANSIONS: Record<string, string[]> = {
+  'fazenda de gado': [
+    'Fazenda de Gado',
+    'Fazenda de Pecuária Bovina',
+    'Criação de Gado de Corte',
+    'Fazenda Nelore e Gado',
+    'Fazenda e Agropecuária Boi'
+  ],
+  'pecuaria de corte e leite': [
+    'Pecuária de Corte',
+    'Fazenda de Gado Leiteiro',
+    'Produtor Rural Pecuária Bovina',
+    'Criação de Bovinos e Leite',
+    'Sindicato Rural e Pecuaristas'
+  ],
+  'confinamento bovino': [
+    'Confinamento de Gado',
+    'Confinamento Bovino',
+    'Engorda de Boi e Confinamento',
+    'Fazenda de Engorda de Gado',
+    'Leilão de Gado e Pecuária'
+  ],
+  'fazenda agropecuaria': [
+    'Fazenda Agropecuária',
+    'Estância e Fazenda de Gado',
+    'Agronegócio e Pecuária Bovina',
+    'Fazenda de Criação de Animais',
+    'Grupo Agropecuário Pecuária'
+  ],
+  'criacao de gado e haras': [
+    'Haras e Criação de Cavalos',
+    'Fazenda e Haras',
+    'Criação de Gado e Equinos',
+    'Rancho e Criação de Animais',
+    'Fazenda Criatório de Bovinos e Ovinos'
+  ],
+  'casa agropecuaria e nutricao animal': [
+    'Casa Agropecuária e Sal Mineral',
+    'Loja Agropecuária Ração e Sal',
+    'Distribuidora de Nutrição Animal e Sal Mineral',
+    'Cooperativa Agropecuária e Pecuária',
+    'Produtos Agropecuários para Gado'
+  ],
+  'fabrica de racao e sal mineral': [
+    'Fábrica de Ração e Nutrição Animal',
+    'Indústria de Suplementos Minerais para Gado',
+    'Fábrica de Sal Mineral e Proteinado',
+    'Nutrição Bovina e Suplementação Animal'
+  ],
   'tratamento de agua': [
     'Estação de Tratamento de Água e Efluentes',
     'Empresa de Tratamento de Água Industrial',
@@ -615,13 +663,21 @@ export async function expandSmartSearchQuery(
   }
 
   if (!variants || variants.length === 0) {
+    const isLivestockSeg = /\b(fazenda|gado|boi|bovino|pecuaria|confinamento|haras|agropecuaria|criacao|animal|animais|rancho|estancia|nelore|leite|mineral|racao)\b/.test(normSeg);
     variants = profile === 'sergio'
-      ? [
-          `Indústria de ${baseSegment}`,
-          `Fábrica de ${baseSegment}`,
-          `${baseSegment} Industrial`,
-          `Beneficiamento e ${baseSegment}`
-        ]
+      ? (isLivestockSeg
+          ? [
+              baseSegment,
+              `Fazenda e ${baseSegment}`,
+              `Pecuária ${baseSegment}`,
+              `Agropecuária e ${baseSegment}`
+            ]
+          : [
+              `Indústria de ${baseSegment}`,
+              `Fábrica de ${baseSegment}`,
+              `${baseSegment} Industrial`,
+              `Beneficiamento e ${baseSegment}`
+            ])
       : profile === 'gustavo_ecoprev'
         ? [
             baseSegment,

@@ -50,6 +50,15 @@ export interface AutomationSettings {
   ai_prompt?: string;
   profile?: AutomationProfileId | 'custom';
   excluded_phones?: string[];
+  targets_by_profile?: Partial<
+    Record<
+      AutomationProfileId,
+      {
+        target_segments: string[];
+        target_cities: string[];
+      }
+    >
+  >;
 }
 
 export interface AutomationLead {

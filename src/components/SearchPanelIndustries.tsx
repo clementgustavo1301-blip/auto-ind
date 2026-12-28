@@ -30,6 +30,17 @@ interface SearchPanelIndustriesProps {
 }
 
 const SEGMENTOS_INDUSTRIAIS = [
+  'Fazenda de Gado',
+  'Pecuária de Corte e Leite',
+  'Confinamento Bovino',
+  'Fazenda Agropecuária',
+  'Criação de Gado e Haras',
+  'Casa Agropecuária e Nutrição Animal',
+  'Fábrica de Ração e Sal Mineral',
+  'Indústria de Ração Animal',
+  'Frigoríficos',
+  'Indústria de Laticínios',
+  'Curtumes',
   'Indústria Química',
   'Indústria Petroquímica',
   'Indústria de Petróleo e Gás',
@@ -42,13 +53,10 @@ const SEGMENTOS_INDUSTRIAIS = [
   'Fabricação de Detergentes',
   'Fabricação de Sabões',
   'Indústria Têxtil',
-  'Curtumes',
   'Indústria Alimentícia',
-  'Frigoríficos',
   'Indústria de Conservação de Alimentos',
   'Indústria de Processamento de Carnes',
   'Indústria de Pescados',
-  'Indústria de Laticínios',
   'Indústria Farmacêutica',
   'Indústria de Cosméticos',
   'Indústria de Higiene',
@@ -62,7 +70,6 @@ const SEGMENTOS_INDUSTRIAIS = [
   'Mineração',
   'Indústria de Fertilizantes',
   'Indústria Agroquímica',
-  'Indústria de Ração Animal',
   'Indústria de Biodiesel',
   'Indústria de Biocombustíveis',
   'Usinas',
@@ -72,6 +79,10 @@ const SEGMENTOS_INDUSTRIAIS = [
 ];
 
 const APLICACOES_SAL = [
+  'Suplementação mineral para gado no cocho',
+  'Nutrição bovina e pecuária de corte/leite',
+  'Mistura de sal mineral e ração animal',
+  'Criação de equinos, ovinos e caprinos',
   'Tratamento de água',
   'Tratamento de efluentes',
   'Regeneração de sistemas de abrandamento de água',
@@ -95,8 +106,11 @@ const APLICACOES_SAL = [
 ];
 
 const TIPOS_SAL = [
+  'Sal branco pecuário (gado)',
+  'Sal mineral / base para mistura',
+  'Sal grosso pecuário e industrial',
+  'Sal moído para nutrição animal',
   'Sal industrial',
-  'Sal grosso industrial',
   'Sal refinado industrial',
   'Sal granulado',
   'Cloreto de sódio industrial',
@@ -107,6 +121,23 @@ const TIPOS_SAL = [
 ];
 
 const SECTOR_PRESETS = [
+  {
+    label: 'Pecuária & Fazendas (Gado)',
+    segments: [
+      'Fazenda de Gado',
+      'Pecuária de Corte e Leite',
+      'Confinamento Bovino',
+      'Fazenda Agropecuária',
+      'Criação de Gado e Haras',
+      'Casa Agropecuária e Nutrição Animal',
+    ],
+    applications: [
+      'Suplementação mineral para gado no cocho',
+      'Nutrição bovina e pecuária de corte/leite',
+      'Mistura de sal mineral e ração animal',
+    ],
+    saltTypes: ['Sal branco pecuário (gado)', 'Sal mineral / base para mistura', 'Sal grosso pecuário e industrial'],
+  },
   {
     label: 'Química & Água',
     segments: ['Indústria Química', 'Tratamento de Água', 'Tratamento de Efluentes', 'Saneamento'],
@@ -122,24 +153,13 @@ const SECTOR_PRESETS = [
       'Indústria de Pescados',
     ],
     applications: ['Processamento de alimentos', 'Conservação', 'Processamento de carnes'],
-    saltTypes: ['Sal refinado industrial', 'Sal grosso industrial'],
-  },
-  {
-    label: 'Limpeza & Detergentes',
-    segments: [
-      'Indústria de Limpeza',
-      'Produtos de Limpeza',
-      'Fabricação de Detergentes',
-      'Fabricação de Sabões',
-    ],
-    applications: ['Produção de sabão', 'Produção de detergentes'],
-    saltTypes: ['Sal industrial', 'Cloreto de sódio industrial'],
+    saltTypes: ['Sal refinado industrial', 'Sal grosso pecuário e industrial'],
   },
   {
     label: 'Têxtil & Curtumes',
     segments: ['Indústria Têxtil', 'Curtumes'],
     applications: ['Indústria têxtil', 'Curtimento de couro'],
-    saltTypes: ['Sal grosso industrial', 'Sal granulado'],
+    saltTypes: ['Sal grosso pecuário e industrial', 'Sal granulado'],
   },
 ];
 

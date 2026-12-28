@@ -185,10 +185,10 @@ export const COPYWRITING_PRESETS: CopywritingPreset[] = [
   },
   {
     id: 'industrial_quote',
-    category: 'B2B Industrial (Sérgio)',
-    title: 'Sal Industrial (Direto & Social)',
-    badge: '82% RESP.',
-    description: 'Abertura curta e natural para compradores industriais.',
+    category: 'Pecuária & Sal (Sérgio)',
+    title: 'Sal Pecuário & Fazendas (Direto & Social)',
+    badge: 'MG · GO · MA',
+    description: 'Abertura curta e natural para fazendas de gado, criação de boi e compradores de sal.',
     template: AUTOMATION_PROFILES.sergio.initial_message_template,
   },
 ];
@@ -311,13 +311,22 @@ export function AutomationPanel({
   }, [selectedLeadForChat, isSettingsOpen, isManualLeadModalOpen, isRecordReplyModalOpen]);
 
   const localTypingLockRef = useRef<boolean>(false);
+  const lastSettingsSaveAtRef = useRef<number>(0);
+  const isSavingTargetsRef = useRef<boolean>(false);
+  const [targetsSaveStatus, setTargetsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   const fetchStatus = useCallback(async () => {
+    const requestStartedAt = Date.now();
     try {
       const res = await fetch('/api/automation/status', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setSettings(data.settings);
+        const isStaleComparedToSave =
+          isSavingTargetsRef.current || requestStartedAt < lastSettingsSaveAtRef.current;
+
+        if (!isStaleComparedToSave && data.settings) {
+          setSettings(data.settings);
+        }
         setMetrics(data.metrics);
         setLeads(data.leads || []);
         setLogs(data.logs || []);
@@ -353,7 +362,7 @@ export function AutomationPanel({
             new CustomEvent('leadcore:qualified-alerts', { detail: data.qualified_alerts })
           );
         }
-        if (!isSettingsOpen && data.settings) {
+        if (!isSettingsOpen && !isStaleComparedToSave && data.settings) {
           setEditSettings(data.settings);
           setSettingsDrafts({});
         }
@@ -471,6 +480,7 @@ export function AutomationPanel({
     if (!settings) return;
     soundEngine.playMechanicalClick('primary');
     const nextState = !settings.is_active;
+    lastSettingsSaveAtRef.current = Date.now();
     try {
       const res = await fetch('/api/automation/settings', {
         method: 'POST',
@@ -479,13 +489,13 @@ export function AutomationPanel({
       });
       if (res.ok) {
         const updated = await res.json();
+        lastSettingsSaveAtRef.current = Date.now();
         setSettings(updated);
         setEditSettings(updated);
         toast({
           title: nextState ? 'Piloto Automático ativado' : 'Piloto Automático pausado',
           variant: nextState ? 'success' : 'info',
         });
-        fetchStatus();
         notifyTelemetryRefresh();
       }
     } catch {
@@ -803,19 +813,99 @@ export function AutomationPanel({
     }
   };
 
+  const dedupeTargetItems = (items: string[]) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of items) {
+      const clean = raw.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+    }
+    return out;
+  };
+
+  const splitBulkTargetInput = (rawInput: string) =>
+    rawInput
+      .split(/[;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const persistTargetsImmediately = async (nextSegments: string[], nextCities: string[]) => {
+    if (!editSettings) return;
+    const cleanSegments = dedupeTargetItems(nextSegments);
+    const cleanCities = dedupeTargetItems(nextCities);
+
+    // Atualização otimista imediata no formulário e no estado principal
+    setEditSettings((prev) =>
+      prev
+        ? { ...prev, target_segments: cleanSegments, target_cities: cleanCities }
+        : prev
+    );
+    setSettings((prev) =>
+      prev
+        ? { ...prev, target_segments: cleanSegments, target_cities: cleanCities }
+        : prev
+    );
+
+    isSavingTargetsRef.current = true;
+    lastSettingsSaveAtRef.current = Date.now();
+    setTargetsSaveStatus('saving');
+
+    try {
+      const res = await fetch('/api/automation/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profile: editSettings.profile,
+          target_segments: cleanSegments,
+          target_cities: cleanCities,
+        }),
+      });
+      if (res.ok) {
+        const savedData: AutomationSettings = await res.json();
+        lastSettingsSaveAtRef.current = Date.now();
+        setSettings(savedData);
+        setEditSettings((prev) =>
+          prev
+            ? {
+                ...prev,
+                target_segments: savedData.target_segments,
+                target_cities: savedData.target_cities,
+                targets_by_profile: savedData.targets_by_profile,
+              }
+            : savedData
+        );
+        setTargetsSaveStatus('saved');
+      } else {
+        setTargetsSaveStatus('error');
+        toast({ title: 'Não foi possível salvar os alvos', variant: 'error' });
+      }
+    } catch {
+      setTargetsSaveStatus('error');
+      toast({ title: 'Falha de conexão ao salvar os alvos', variant: 'error' });
+    } finally {
+      isSavingTargetsRef.current = false;
+    }
+  };
+
   const handleSaveSettings = async () => {
     if (!editSettings) return;
     soundEngine.playMechanicalClick('primary');
     setIsSavingSettings(true);
+    isSavingTargetsRef.current = true;
+    lastSettingsSaveAtRef.current = Date.now();
     try {
-      const finalSegments =
-        newSegmentInput.trim() && !editSettings.target_segments.includes(newSegmentInput.trim())
-          ? [...editSettings.target_segments, newSegmentInput.trim()]
-          : editSettings.target_segments;
-      const finalCities =
-        newCityInput.trim() && !editSettings.target_cities.includes(newCityInput.trim())
-          ? [...editSettings.target_cities, newCityInput.trim()]
-          : editSettings.target_cities;
+      const finalSegments = dedupeTargetItems([
+        ...editSettings.target_segments,
+        ...splitBulkTargetInput(newSegmentInput),
+      ]);
+      const finalCities = dedupeTargetItems([
+        ...editSettings.target_cities,
+        ...splitBulkTargetInput(newCityInput),
+      ]);
 
       const payloadToSave: AutomationSettings = {
         ...editSettings,
@@ -831,11 +921,13 @@ export function AutomationPanel({
       });
       if (res.ok) {
         const data = await res.json();
+        lastSettingsSaveAtRef.current = Date.now();
         soundEngine.playSentNotification();
         setSettings(data);
         setEditSettings(data);
         setNewSegmentInput('');
         setNewCityInput('');
+        setTargetsSaveStatus('saved');
         fetch('/api/whatsapp/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -843,11 +935,10 @@ export function AutomationPanel({
         }).catch(() => {});
         setIsSettingsOpen(false);
         toast({
-          title: 'Configurações salvas e ativas',
-          description: `Meta ${data.daily_limit}/dia · ${data.start_hour}–${data.end_hour} · ${data.min_interval_mins}–${data.max_interval_mins} min`,
+          title: 'Configurações e alvos salvos',
+          description: `${data.target_segments.length} seg · ${data.target_cities.length} cidades · Meta ${data.daily_limit}/dia`,
           variant: 'success',
         });
-        await fetchStatus();
         notifyTelemetryRefresh();
       } else {
         toast({ title: 'Erro ao salvar configurações', variant: 'error' });
@@ -855,6 +946,7 @@ export function AutomationPanel({
     } catch {
       toast({ title: 'Falha de conexão ao salvar configurações', variant: 'error' });
     } finally {
+      isSavingTargetsRef.current = false;
       setIsSavingSettings(false);
     }
   };
@@ -862,6 +954,8 @@ export function AutomationPanel({
   const handleSwitchProfile = async (profileId: AutomationProfileId) => {
     soundEngine.playMechanicalClick('primary');
     setIsSwitchingProfile(true);
+    isSavingTargetsRef.current = true;
+    lastSettingsSaveAtRef.current = Date.now();
     try {
       const res = await fetch('/api/automation/profile', {
         method: 'POST',
@@ -870,15 +964,16 @@ export function AutomationPanel({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        lastSettingsSaveAtRef.current = Date.now();
         soundEngine.playTemplateFlash();
         setSettings(data.settings);
         setEditSettings(data.settings);
+        setTargetsSaveStatus('idle');
         toast({
           title: `Perfil ativo: ${data.profile_details.name}`,
-          description: 'Template, nichos e instruções da IA SDR atualizados.',
+          description: `Alvos carregados (${data.settings.target_segments.length} seg · ${data.settings.target_cities.length} cidades).`,
           variant: 'success',
         });
-        await fetchStatus();
         notifyTelemetryRefresh();
       } else {
         toast({ title: 'Erro ao alternar perfil', description: data.error, variant: 'error' });
@@ -887,6 +982,7 @@ export function AutomationPanel({
       const msg = err instanceof Error ? err.message : 'Erro de rede';
       toast({ title: 'Falha ao alternar perfil', description: msg, variant: 'error' });
     } finally {
+      isSavingTargetsRef.current = false;
       setIsSwitchingProfile(false);
     }
   };
@@ -2928,6 +3024,51 @@ export function AutomationPanel({
                 {/* ABA 02: ALVOS DE MINERAÇÃO */}
                 {settingsTab === 'targets' && (
                   <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e1e8e3]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-medium text-[#5e6e64]">
+                          Alvos do perfil{' '}
+                          <strong className="text-[#111815]">
+                            {AUTOMATION_PROFILES[resolveAutomationProfileId(editSettings.profile)].shortLabel}
+                          </strong>
+                        </span>
+                        {targetsSaveStatus === 'saving' && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#fdf6e7] text-[#7a4b06] border border-[#f0d399]">
+                            Salvando...
+                          </span>
+                        )}
+                        {targetsSaveStatus === 'saved' && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#e3f1e8] text-[#0a3d2a] border border-[#b8dec9]">
+                            ✓ Salvo automaticamente
+                          </span>
+                        )}
+                        {targetsSaveStatus === 'error' && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#fdeeee] text-[#8a1f1d] border border-[#f3c9c6]">
+                            Erro ao salvar
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const preset =
+                            AUTOMATION_PROFILES[resolveAutomationProfileId(editSettings.profile)];
+                          if (!preset) return;
+                          persistTargetsImmediately(
+                            [...preset.target_segments],
+                            [...preset.target_cities]
+                          );
+                          toast({
+                            title: `Alvos padrão de ${preset.shortLabel} restaurados e salvos`,
+                            variant: 'info',
+                          });
+                        }}
+                        className="text-[11px] font-medium underline text-[#5e6e64] hover:text-[#0a3d2a] cursor-pointer"
+                      >
+                        Restaurar alvos padrão do perfil
+                      </button>
+                    </div>
+
                     <div className="space-y-2.5">
                       <label className="text-xs font-semibold text-[#111815] block">
                         Segmentos alvo ({editSettings.target_segments.length})
@@ -2942,10 +3083,10 @@ export function AutomationPanel({
                             <button
                               type="button"
                               onClick={() =>
-                                setEditSettings({
-                                  ...editSettings,
-                                  target_segments: editSettings.target_segments.filter((s) => s !== seg),
-                                })
+                                persistTargetsImmediately(
+                                  editSettings.target_segments.filter((s) => s !== seg),
+                                  editSettings.target_cities
+                                )
                               }
                               aria-label={`Remover segmento ${seg}`}
                               className="text-[#5e6e64] hover:text-[#cf4a48] cursor-pointer"
@@ -2963,24 +3104,28 @@ export function AutomationPanel({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' && newSegmentInput.trim()) {
                               e.preventDefault();
-                              setEditSettings({
-                                ...editSettings,
-                                target_segments: [...editSettings.target_segments, newSegmentInput.trim()],
-                              });
+                              const added = splitBulkTargetInput(newSegmentInput);
+                              if (added.length > 0) {
+                                persistTargetsImmediately(
+                                  [...editSettings.target_segments, ...added],
+                                  editSettings.target_cities
+                                );
+                              }
                               setNewSegmentInput('');
                             }
                           }}
-                          placeholder="Adicionar segmento e pressionar Enter..."
+                          placeholder="Adicionar segmento (ex: Fazenda de Gado) e pressionar Enter..."
                           className="flex-1 min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            if (!newSegmentInput.trim()) return;
-                            setEditSettings({
-                              ...editSettings,
-                              target_segments: [...editSettings.target_segments, newSegmentInput.trim()],
-                            });
+                            const added = splitBulkTargetInput(newSegmentInput);
+                            if (added.length === 0) return;
+                            persistTargetsImmediately(
+                              [...editSettings.target_segments, ...added],
+                              editSettings.target_cities
+                            );
                             setNewSegmentInput('');
                           }}
                           className="pt-btn min-h-[44px] px-4 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
@@ -3004,10 +3149,10 @@ export function AutomationPanel({
                             <button
                               type="button"
                               onClick={() =>
-                                setEditSettings({
-                                  ...editSettings,
-                                  target_cities: editSettings.target_cities.filter((c) => c !== cit),
-                                })
+                                persistTargetsImmediately(
+                                  editSettings.target_segments,
+                                  editSettings.target_cities.filter((c) => c !== cit)
+                                )
                               }
                               aria-label={`Remover cidade ${cit}`}
                               className="text-[#5e6e64] hover:text-[#cf4a48] cursor-pointer"
@@ -3025,24 +3170,28 @@ export function AutomationPanel({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' && newCityInput.trim()) {
                               e.preventDefault();
-                              setEditSettings({
-                                ...editSettings,
-                                target_cities: [...editSettings.target_cities, newCityInput.trim()],
-                              });
+                              const added = splitBulkTargetInput(newCityInput);
+                              if (added.length > 0) {
+                                persistTargetsImmediately(
+                                  editSettings.target_segments,
+                                  [...editSettings.target_cities, ...added]
+                                );
+                              }
                               setNewCityInput('');
                             }
                           }}
-                          placeholder="Adicionar cidade (ex: Campinas, SP)..."
+                          placeholder="Adicionar cidade/estado (ex: Uberaba, MG ou Rio Verde, GO)..."
                           className="flex-1 min-h-[44px] rounded-[10px] bg-[#f6f9f7] border border-[#cdd9d1] focus:border-[#0f6b43] focus:bg-white px-3 py-2 text-[16px] sm:text-xs text-[#111815] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            if (!newCityInput.trim()) return;
-                            setEditSettings({
-                              ...editSettings,
-                              target_cities: [...editSettings.target_cities, newCityInput.trim()],
-                            });
+                            const added = splitBulkTargetInput(newCityInput);
+                            if (added.length === 0) return;
+                            persistTargetsImmediately(
+                              editSettings.target_segments,
+                              [...editSettings.target_cities, ...added]
+                            );
                             setNewCityInput('');
                           }}
                           className="pt-btn min-h-[44px] px-4 rounded-[10px] bg-[#0f6b43] hover:bg-[#0c4f36] text-white text-xs font-semibold cursor-pointer"
@@ -3145,9 +3294,9 @@ export function AutomationPanel({
                               }
                             : previewProfile === 'sergio'
                               ? {
-                                  empresa: 'Laticínios Vale Verde',
-                                  cidade: 'Campinas, SP',
-                                  segmento: 'Laticínios',
+                                  empresa: 'Fazenda Santa Luzia',
+                                  cidade: 'Uberaba, MG',
+                                  segmento: 'Fazenda de Gado',
                                 }
                               : {
                                   empresa: 'Clínica Sorriso',

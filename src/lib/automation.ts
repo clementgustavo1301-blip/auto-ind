@@ -44,6 +44,7 @@ import {
   isAutomationProfileId,
   resolveAutomationProfileId,
   upgradeLegacyProfileCopy,
+  upgradeLegacySergioTargets,
   type AutomationProfilePreset
 } from './automationProfiles';
 export {
@@ -71,7 +72,8 @@ export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
   ai_api_key: '',
   ai_model: 'gemini-3.5-flash-lite',
   ai_prompt: AUTOMATION_PROFILES.gustavo.ai_prompt,
-  excluded_phones: []
+  excluded_phones: [],
+  targets_by_profile: {}
 };
 
 const gState = globalThis as any;
@@ -93,12 +95,56 @@ gState.__inMemoryLogs = inMemoryLogs;
 let inMemoryMessages: AutomationMessage[] = gState.__inMemoryMessages || [];
 gState.__inMemoryMessages = inMemoryMessages;
 
-function sanitizeSettingsObject(raw: Partial<AutomationSettings>): AutomationSettings {
-  const base = gState.__inMemorySettings || DEFAULT_AUTOMATION_SETTINGS;
+function cleanTargetList(rawList: unknown): string[] | undefined {
+  if (!Array.isArray(rawList)) return undefined;
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(trimmed);
+  }
+  return cleaned;
+}
+
+function sanitizeSettingsObject(
+  raw: Partial<AutomationSettings>,
+  options?: { baseOverride?: AutomationSettings; isExplicitUserSave?: boolean }
+): AutomationSettings {
+  const base = options?.baseOverride || gState.__inMemorySettings || DEFAULT_AUTOMATION_SETTINGS;
   const resolvedProfile = resolveAutomationProfileId(raw.profile || base.profile || 'gustavo');
-  const rawTemplate = raw.initial_message_template ?? base.initial_message_template ?? DEFAULT_AUTOMATION_SETTINGS.initial_message_template;
-  const rawPrompt = raw.ai_prompt ?? base.ai_prompt ?? DEFAULT_AUTOMATION_SETTINGS.ai_prompt;
+  const profilePreset = AUTOMATION_PROFILES[resolvedProfile] || AUTOMATION_PROFILES.gustavo;
+  const rawTemplate = raw.initial_message_template ?? base.initial_message_template ?? profilePreset.initial_message_template;
+  const rawPrompt = raw.ai_prompt ?? base.ai_prompt ?? profilePreset.ai_prompt;
   const upgraded = upgradeLegacyProfileCopy(resolvedProfile, rawTemplate, rawPrompt);
+
+  const cleanedRawSegments = cleanTargetList(raw.target_segments);
+  const cleanedRawCities = cleanTargetList(raw.target_cities);
+  const baseSegments = cleanTargetList(base.target_segments) ?? [...profilePreset.target_segments];
+  const baseCities = cleanTargetList(base.target_cities) ?? [...profilePreset.target_cities];
+
+  let nextSegments = cleanedRawSegments !== undefined ? cleanedRawSegments : baseSegments;
+  let nextCities = cleanedRawCities !== undefined ? cleanedRawCities : baseCities;
+
+  // Ao ler do banco (não em edição manual explícita), migra automaticamente os alvos padrão antigos do Sérgio (SP industrial) para Pecuária MG/GO/MA
+  if (!options?.isExplicitUserSave) {
+    const upgradedTargets = upgradeLegacySergioTargets(resolvedProfile, nextSegments, nextCities);
+    nextSegments = upgradedTargets.target_segments;
+    nextCities = upgradedTargets.target_cities;
+  }
+
+  const mergedTargetsByProfile: NonNullable<AutomationSettings['targets_by_profile']> = {
+    ...(base.targets_by_profile || {}),
+    ...(raw.targets_by_profile || {})
+  };
+  mergedTargetsByProfile[resolvedProfile] = {
+    target_segments: [...nextSegments],
+    target_cities: [...nextCities]
+  };
 
   const merged: AutomationSettings = {
     ...DEFAULT_AUTOMATION_SETTINGS,
@@ -111,21 +157,18 @@ function sanitizeSettingsObject(raw: Partial<AutomationSettings>): AutomationSet
     end_hour: (raw.end_hour ?? base.end_hour ?? DEFAULT_AUTOMATION_SETTINGS.end_hour).trim() || '17:30',
     work_days_only: Boolean(raw.work_days_only ?? base.work_days_only ?? false),
     is_active: Boolean(raw.is_active ?? base.is_active ?? false),
-    profile: resolvedProfile as any,
-    target_segments: Array.isArray(raw.target_segments) && raw.target_segments.length > 0
-      ? raw.target_segments
-      : (Array.isArray(base.target_segments) && base.target_segments.length > 0 ? base.target_segments : DEFAULT_AUTOMATION_SETTINGS.target_segments),
-    target_cities: Array.isArray(raw.target_cities) && raw.target_cities.length > 0
-      ? raw.target_cities
-      : (Array.isArray(base.target_cities) && base.target_cities.length > 0 ? base.target_cities : DEFAULT_AUTOMATION_SETTINGS.target_cities),
+    profile: resolvedProfile,
+    target_segments: nextSegments,
+    target_cities: nextCities,
     initial_message_template: upgraded.template ?? rawTemplate,
-    ai_provider: (raw.ai_provider || base.ai_provider || 'gemini') as any,
+    ai_provider: raw.ai_provider || base.ai_provider || 'gemini',
     ai_api_key: raw.ai_api_key ?? base.ai_api_key ?? process.env.GEMINI_API_KEY ?? '',
     ai_model: raw.ai_model || base.ai_model || 'gemini-3.5-flash-lite',
     ai_prompt: upgraded.prompt ?? rawPrompt,
     excluded_phones: Array.isArray(raw.excluded_phones)
       ? raw.excluded_phones
-      : (Array.isArray(base.excluded_phones) ? base.excluded_phones : [])
+      : (Array.isArray(base.excluded_phones) ? base.excluded_phones : []),
+    targets_by_profile: mergedTargetsByProfile
   };
   return merged;
 }
@@ -133,9 +176,9 @@ function sanitizeSettingsObject(raw: Partial<AutomationSettings>): AutomationSet
 /**
  * Obtém as configurações da automação (com proteção contra sobrescrita e fallback JSON no Supabase)
  */
-export async function getAutomationSettings(): Promise<AutomationSettings> {
+export async function getAutomationSettings(options?: { bypassMemoryCache?: boolean }): Promise<AutomationSettings> {
   // Se acabou de ser salvo há menos de 4 segundos nesta instância, retorna imediatamente a versão recém-salva
-  if (gState.__settingsLastSavedAt && Date.now() - gState.__settingsLastSavedAt < 4000 && gState.__inMemorySettings) {
+  if (!options?.bypassMemoryCache && gState.__settingsLastSavedAt && Date.now() - gState.__settingsLastSavedAt < 4000 && gState.__inMemorySettings) {
     return gState.__inMemorySettings;
   }
 
@@ -197,25 +240,50 @@ export async function getAutomationSettings(): Promise<AutomationSettings> {
 }
 
 /**
- * Salva as configurações da automação de forma 100% resiliente (tabela + snapshot JSON + sincronia com Go)
+ * Salva as configurações da automação de forma 100% resiliente (carrega estado persistido antes de mesclar + INSERT antes de DELETE no snapshot JSON + tabela + sincronia com Go)
  */
 export async function saveAutomationSettings(updates: Partial<AutomationSettings>): Promise<AutomationSettings> {
-  inMemorySettings = sanitizeSettingsObject({
-    ...inMemorySettings,
-    ...updates
-  });
+  // SEMPRE carrega o estado persistido mais recente do Supabase antes de mesclar atualizações parciais
+  // (corrige bug em lambdas frias da Vercel onde um toggle de is_active sobrescrevia target_segments e target_cities com os padrões!)
+  const currentPersisted = await getAutomationSettings();
+
+  inMemorySettings = sanitizeSettingsObject(
+    {
+      ...currentPersisted,
+      ...updates
+    },
+    {
+      baseOverride: currentPersisted,
+      isExplicitUserSave:
+        updates.target_segments !== undefined || updates.target_cities !== undefined
+    }
+  );
   gState.__inMemorySettings = inMemorySettings;
   gState.__settingsLastSavedAt = Date.now();
 
   if (supabase) {
     try {
-      // 1. Salva snapshot JSON completo em automation_logs (nunca falha por falta de coluna)
-      await supabase.from('automation_logs').delete().eq('lead_phone', '__settings_json__');
-      await supabase.from('automation_logs').insert([{
-        event_type: 'system',
-        details: JSON.stringify(inMemorySettings),
-        lead_phone: '__settings_json__'
-      }]);
+      // 1. Insere o novo snapshot JSON completo PRIMEIRO e só remove os antigos depois
+      // (elimina janela onde polling paralelo lia __settings_json__ vazio e voltava aos alvos antigos!)
+      const { data: insertedSnapshot, error: snapshotErr } = await supabase
+        .from('automation_logs')
+        .insert([{
+          event_type: 'system',
+          details: JSON.stringify(inMemorySettings),
+          lead_phone: '__settings_json__'
+        }])
+        .select('id')
+        .maybeSingle();
+
+      if (snapshotErr) {
+        console.warn('[Automation] Erro ao gravar snapshot __settings_json__:', snapshotErr.message);
+      } else if (insertedSnapshot?.id) {
+        await supabase
+          .from('automation_logs')
+          .delete()
+          .eq('lead_phone', '__settings_json__')
+          .neq('id', insertedSnapshot.id);
+      }
 
       // 2. Atualiza ou insere na tabela automation_settings (com fallback automático se faltar alguma coluna)
       const { data: rows } = await supabase
@@ -231,7 +299,7 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
         await supabase.from('automation_settings').delete().in('id', extraIds);
       }
 
-      const fullPayload: Record<string, any> = {
+      const fullPayload: Record<string, unknown> = {
         is_active: inMemorySettings.is_active,
         daily_limit: inMemorySettings.daily_limit,
         start_hour: inMemorySettings.start_hour,
@@ -251,7 +319,7 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
         updated_at: new Date().toISOString()
       };
 
-      const basePayload: Record<string, any> = {
+      const basePayload: Record<string, unknown> = {
         is_active: inMemorySettings.is_active,
         daily_limit: inMemorySettings.daily_limit,
         start_hour: inMemorySettings.start_hour,
@@ -277,10 +345,13 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
 
         if (updateErr) {
           console.warn('[Automation] Retentando update com colunas base:', updateErr.message);
-          await supabase
+          const { error: baseErr } = await supabase
             .from('automation_settings')
             .update(basePayload)
             .eq('id', existingId);
+          if (baseErr) {
+            console.warn('[Automation] Falha no update base de automation_settings:', baseErr.message);
+          }
         }
       } else {
         const { data: inserted, error: insertErr } = await supabase
@@ -311,7 +382,7 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
 
   await addAutomationLog(
     'system',
-    `⚙️ Configurações salvas! Robô ${inMemorySettings.is_active ? 'ATIVO' : 'PAUSADO'} • Meta: ${inMemorySettings.daily_limit}/dia • Horário: ${inMemorySettings.start_hour}-${inMemorySettings.end_hour} • Intervalo: ${inMemorySettings.min_interval_mins}-${inMemorySettings.max_interval_mins}min.`
+    `⚙️ Configurações salvas! Robô ${inMemorySettings.is_active ? 'ATIVO' : 'PAUSADO'} • Meta: ${inMemorySettings.daily_limit}/dia • Alvos: ${inMemorySettings.target_segments.length} seg / ${inMemorySettings.target_cities.length} cidades • Horário: ${inMemorySettings.start_hour}-${inMemorySettings.end_hour}.`
   );
 
   ensureAutomationWorkerRunning();
@@ -325,21 +396,41 @@ export async function saveAutomationSettings(updates: Partial<AutomationSettings
 }
 
 /**
- * Alterna entre os perfis pré-definidos (Gustavo, Gustavo EcoPrev ou Sérgio)
+ * Alterna entre os perfis pré-definidos (Gustavo, Gustavo EcoPrev ou Sérgio),
+ * preservando automaticamente os alvos customizados que o usuário salvou para cada perfil!
  */
-export async function switchAutomationProfile(profileId: AutomationProfileId): Promise<AutomationSettings> {
+export async function switchAutomationProfile(
+  profileId: AutomationProfileId,
+  options?: { resetTargets?: boolean }
+): Promise<AutomationSettings> {
   const preset = AUTOMATION_PROFILES[profileId];
   if (!preset) throw new Error('Perfil inválido: ' + profileId);
+
+  const current = await getAutomationSettings();
+  const savedForProfile = !options?.resetTargets ? current.targets_by_profile?.[profileId] : undefined;
+
+  let nextSegments =
+    savedForProfile && savedForProfile.target_segments.length > 0
+      ? [...savedForProfile.target_segments]
+      : [...preset.target_segments];
+  let nextCities =
+    savedForProfile && savedForProfile.target_cities.length > 0
+      ? [...savedForProfile.target_cities]
+      : [...preset.target_cities];
+
+  const upgradedTargets = upgradeLegacySergioTargets(profileId, nextSegments, nextCities);
+  nextSegments = upgradedTargets.target_segments;
+  nextCities = upgradedTargets.target_cities;
 
   const updates: Partial<AutomationSettings> = {
     profile: profileId,
     initial_message_template: preset.initial_message_template,
     ai_prompt: preset.ai_prompt,
-    target_segments: preset.target_segments,
-    target_cities: preset.target_cities,
+    target_segments: nextSegments,
+    target_cities: nextCities
   };
 
-  await addAutomationLog('system', `🔄 Perfil de atendimento alterado para [${preset.name}]. Template e IA SDR atualizados.`);
+  await addAutomationLog('system', `🔄 Perfil de atendimento alterado para [${preset.name}]. Template, alvos (${nextSegments.length} seg / ${nextCities.length} cidades) e IA SDR atualizados.`);
   return saveAutomationSettings(updates);
 }
 
@@ -1689,9 +1780,23 @@ async function executeAutomationCycleInternal(options: {
         const comboKey = `${chosenSegment}|${chosenCity}`;
         triedCombinations.add(comboKey);
 
-        const cityParts = chosenCity.split(',').map(p => p.trim());
+        const stateNameToUf: Record<string, string> = {
+          'minas gerais': 'MG', 'goias': 'GO', 'maranhao': 'MA', 'sao paulo': 'SP',
+          'rio grande do norte': 'RN', 'mato grosso': 'MT', 'mato grosso do sul': 'MS',
+          'bahia': 'BA', 'tocantins': 'TO', 'para': 'PA', 'parana': 'PR', 'piaui': 'PI',
+          'ceara': 'CE', 'pernambuco': 'PE', 'rio de janeiro': 'RJ', 'espirito santo': 'ES',
+          'santa catarina': 'SC', 'rio grande do sul': 'RS', 'rondonia': 'RO', 'acre': 'AC',
+          'amazonas': 'AM', 'paraiba': 'PB', 'alagoas': 'AL', 'sergipe': 'SE', 'distrito federal': 'DF'
+        };
+        const cityParts = chosenCity.split(/[,–-]/).map(p => p.trim()).filter(Boolean);
         const cleanCityName = cityParts[0] || chosenCity;
-        const cleanStateCode = cityParts[1] || 'SP';
+        const normalizedFull = chosenCity
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        const matchedStateName = Object.entries(stateNameToUf).find(([name]) => normalizedFull.includes(name))?.[1];
+        const explicitUf = cityParts[1] && /^[A-Za-z]{2}$/.test(cityParts[1]) ? cityParts[1].toUpperCase() : undefined;
+        const cleanStateCode = explicitUf || matchedStateName || (activeProfile === 'sergio' ? 'MG' : 'SP');
 
         await addAutomationLog(
           'search',
