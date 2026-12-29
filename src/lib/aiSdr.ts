@@ -27,6 +27,11 @@ import {
 } from './aiLearning';
 import { guessSaltDetails } from './industryScoring';
 import { AUTOMATION_PROFILES, ECOPREV_URL, resolveAutomationProfileId } from './automationProfiles';
+import {
+  buildCommercialPersuasionPromptBlock,
+  buildDiscreteQualityReplyForSergio,
+  detectCommercialCue
+} from './commercialSkill';
 
 export type LeadIntentTag =
   | 'greeting'
@@ -348,7 +353,20 @@ export function hasExplicitRefusalOrNegation(text: string, profile: AutomationPr
     'pare de mandar', 'nao mande mais', 'parar de receber', 'nao entre mais em contato'
   ];
 
-  if (universalRefusalPatterns.some(p => norm.includes(p))) return true;
+  const hasComparativeOpening =
+    /\b(mas pode mandar|mas pode enviar|pode mandar|pode enviar|pra comparar|para comparar|quero comparar|quero ver|manda a tabela|envia a tabela|manda cotacao|fazer cotacao|me passa a tabela|vamos cotar)\b/.test(
+      norm
+    );
+
+  if (
+    universalRefusalPatterns.some(p => {
+      if (!norm.includes(p)) return false;
+      if (hasComparativeOpening && p.startsWith('ja temos fornecedor')) return false;
+      return true;
+    })
+  ) {
+    return true;
+  }
 
   if (profile === 'sergio') {
     const sergioRefusals = [
@@ -689,8 +707,8 @@ export function extractQualificationChecklist(
     }
 
     const saltTypesHint = isIndustrialOnly
-      ? 'grosso, industrial, moído ou refinado'
-      : 'grosso, industrial, branco/pecuário ou pra sal mineral';
+      ? 'sal marinho grosso, industrial, moído ou refinado'
+      : 'sal marinho, sal mineral branco pro gado, grosso ou industrial';
     const packagingHint = isIndustrialOnly
       ? 'ensacado (25kg/50kg), Big Bag de 1.000kg ou a granel'
       : 'ensacado (25kg/30kg), Big Bag de 1.000kg ou a granel';
@@ -730,13 +748,13 @@ export function extractQualificationChecklist(
     // Monta a próxima pergunta ideal (focada SOMENTE no que ainda falta!)
     let nextQuestionReply = '';
     const priceAck = askedPriceOrQuoteNow
-      ? 'Pra te mandar a tabela/cotação certinha, o valor varia conforme o tipo de sal, o volume e o formato.'
+      ? 'Como sai direto de Mossoró (RN) sem atravessadores, o valor varia certinho conforme tipo, volume e formato.'
       : '';
 
     if (missingKeys.includes('salt_type') && missingKeys.includes('volume')) {
       nextQuestionReply = priceAck
         ? `Com certeza! 😊 ${priceAck}\n\nQual tipo de sal vocês usam aí na ${company} (${saltTypesHint}) e mais ou menos qual volume por pedido ou mês?`
-        : `Que legal! 😊 A gente trabalha com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade e constância na entrega.\n\nQual tipo de sal vocês mais usam aí na ${company} (${saltTypesHint}) e mais ou menos qual volume?`;
+        : `Que legal! 😊 Nosso sal marinho e mineral branco sai direto de Mossoró (RN), com altíssima pureza e ótimo aproveitamento nutricional.\n\nQual tipo de sal vocês mais usam aí na ${company} (${saltTypesHint}) e mais ou menos qual volume?`;
     } else if (missingKeys.includes('volume')) {
       nextQuestionReply = `Show, ${saltTypesFound.join(' / ')}${packagingText ? ` (${packagingText})` : ''}! 😊 ${priceAck}\n\nQual volume aproximado vocês costumam cotar por pedido ou mês${!packagingText ? ` e preferem ${packagingHint}` : ''}?`.replace(/\s+\n/g, '\n');
     } else if (missingKeys.includes('salt_type')) {
@@ -744,7 +762,7 @@ export function extractQualificationChecklist(
     } else if (missingKeys.includes('packaging')) {
       nextQuestionReply = `Show, anotei aqui: ${saltTypesFound.join(', ')} (${volumeText})! 😊\n\nVocês costumam comprar ${packagingHint}?`;
     } else {
-      nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio te enviar a tabela/cotação certinha pra ${company} por aqui mesmo?`;
+      nextQuestionReply = `Perfeito, anotei aqui: ${saltTypesFound.join(', ')}, ${volumeText} (${packagingText})! 😊\n\nPosso pedir pro Sérgio te enviar a tabela/cotação direta de Mossoró pra ${company} por aqui mesmo?`;
     }
 
     return {
@@ -916,9 +934,9 @@ export function sanitizeAIReply(
     return null;
   }
 
-  // 2. Proíbe mencionar Mossoró sem o lead ter perguntado localização
+  // 2. Proíbe mencionar Mossoró sem o lead ter perguntado localização (apenas nos perfis do Gustavo; no Sérgio, Sal de Mossoró - RN é diferencial comercial!)
   const leadAskedLocation = /\b(de onde|qual cidade|onde fica|onde voces ficam|qual estado|sao daqui|e daqui)\b/i.test(normAllLead);
-  if (normReply.includes('mossoro') && !leadAskedLocation) {
+  if (profile !== 'sergio' && normReply.includes('mossoro') && !leadAskedLocation) {
     console.warn('[AI Anti-Hallucination] Bloqueada menção não solicitada a Mossoró.');
     return null;
   }
@@ -1072,12 +1090,12 @@ function buildHowItWorksReply(
 
   if (profile === 'sergio') {
     if (checklist && !checklist.missingKeys.includes('salt_type') && !checklist.missingKeys.includes('volume') && checklist.missingKeys.includes('packaging')) {
-      return `É bem direto: trabalhamos com fornecimento direto de sal (grosso, industrial, ensacado, Big Bag de 1.000kg e a granel), com foco em qualidade e constância na entrega.\n\nVocês costumam comprar ensacado (25kg/30kg), Big Bag ou a granel?`;
+      return `É bem direto: nosso sal marinho e mineral branco sai direto de Mossoró (RN), com alta pureza e constância na entrega (ensacado, Big Bag ou a granel).\n\nVocês costumam comprar ensacado (25kg/30kg), Big Bag ou a granel?`;
     }
     if (checklist?.isQualificationComplete) {
-      return `É bem direto: trabalhamos com fornecimento direto de sal, com foco em qualidade, constância na entrega aí pra ${lead.city || 'sua região'} e boas condições comerciais.\n\nPosso pedir pro Sérgio te mandar a tabela/cotação rápida por aqui mesmo?`;
+      return `É bem direto: fornecemos sal marinho e mineral branco direto de Mossoró (RN) — alta pureza, ótimo valor nutricional e constância na entrega pra ${lead.city || 'sua região'}.\n\nPosso pedir pro Sérgio te mandar a tabela/cotação rápida por aqui mesmo?`;
     }
-    return `É bem direto: trabalhamos com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais.\n\nQual tipo de sal e volume aproximado vocês usam aí na ${company} pra eu te enviar uma tabela/cotação rápida?`;
+    return `É bem direto: fornecemos sal marinho e mineral branco direto de Mossoró (RN) — grosso, industrial e pra criação de gado, com alta pureza e constância na entrega.\n\nQual tipo de sal e volume aproximado vocês usam aí na ${company} pra eu te enviar uma tabela/cotação rápida?`;
   }
 
   const closingQuestion = checklist?.isQualificationComplete
@@ -1156,16 +1174,16 @@ async function analyzeHeuristic(
   if (locationPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       const followUp = checklist.missingKeys.includes('salt_type') || checklist.missingKeys.includes('volume')
-        ? `Qual tipo de sal e volume médio vocês usam por mês aí na ${lead.company_name}?`
+        ? `Qual tipo de sal e volume aproximado vocês costumam cotar aí na ${lead.company_name}?`
         : checklist.missingKeys.includes('packaging')
-          ? 'Vocês costumam comprar em saco de 25kg/30kg ou Big Bag de 1.000kg?'
-          : `Posso pedir pro Sérgio montar uma cotação certinha pra ${lead.company_name}?`;
+          ? 'Vocês costumam comprar ensacado (25kg/30kg), Big Bag de 1.000kg ou a granel?'
+          : `Se fizer sentido, posso pedir pro Sérgio te mandar uma tabela/cotação rápida pra ${lead.company_name}?`;
       return {
-        replyMessage: `A gente é de Mossoró - RN, mas entrega sal pra fazendas e empresas em MG, GO, MA e pro Brasil todo! 😊\n\n${followUp}`,
+        replyMessage: `Somos direto de Mossoró - RN, maior polo salineiro do Brasil (+95% do sal marinho nacional), com fornecimento direto e constância na entrega pra MG, GO, MA e todo o país! 😊\n\n${followUp}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
-        notes: `[MORNO · Localização] Lead perguntou onde ficamos; informado Mossoró - RN. ${checklist.briefingSummary}`,
+        notes: `[MORNO · Localização] Lead perguntou onde ficamos; destacada origem de Mossoró - RN (+95% do sal marinho do Brasil). ${checklist.briefingSummary}`,
         shouldNotifyHuman: false
       };
     }
@@ -1205,6 +1223,44 @@ async function analyzeHeuristic(
       notes: `[QUENTE · Qualificado] ${checklist.briefingSummary}`,
       shouldNotifyHuman: true
     };
+  }
+
+  // 2.05 Skill Comercial Discreta (Sérgio): se o lead perguntou sobre qualidade/pureza/diferencial ou abriu espaço para cotação comparativa,
+  // responde com 1 micro-prova real do Sal de Mossoró (RN) sem pressionar e pergunta só o que falta!
+  if (profile === 'sergio' && !checklist.canQualifyNow) {
+    const commercialCue = detectCommercialCue(combinedText, lead, profile);
+
+    if (commercialCue === 'compare_supplier') {
+      const softAsk = checklist.missingKeys.includes('salt_type') || checklist.missingKeys.includes('volume')
+        ? `Qual tipo de sal e volume aproximado vocês costumam comprar só pra eu montar uma tabela comparativa sem compromisso?`
+        : checklist.missingKeys.includes('packaging')
+          ? `Vocês costumam comprar ensacado (25kg/30kg), Big Bag ou a granel pra eu montar a tabela certinha?`
+          : `Se quiser, peço pro Sérgio te mandar uma tabela rápida sem compromisso só pra comparar condições por aqui mesmo.`;
+      return {
+        replyMessage: `Super tranquilo! É sempre bom ter uma opção direta de Mossoró (RN) no radar pra comparar pureza, preço direto da origem e constância na entrega. 😊\n\n${softAsk}`,
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        intent: 'curiosity',
+        notes: `[MORNO · Comparativo] Aplicada Skill Comercial discreta para cotação comparativa. ${checklist.briefingSummary}`,
+        shouldNotifyHuman: false
+      };
+    }
+
+    const askedQualityOrOrigin =
+      commercialCue === 'quality_or_origin' &&
+      /\b(pureza|puro|qualidade|diferencial|vantagem|origem|de onde vem|nutritiv|nacl|impureza|analise|laudo|melhor|por que)\b/.test(
+        normIncoming
+      );
+    if (askedQualityOrOrigin) {
+      return {
+        replyMessage: buildDiscreteQualityReplyForSergio(lead, checklist.missingKeys, combinedText),
+        interestLevel: 'medium',
+        qualificationStatus: 'chatting',
+        intent: 'curiosity',
+        notes: `[MORNO · Qualidade/Origem] Aplicada Skill Comercial discreta com diferenciais do Sal de Mossoró (RN). ${checklist.briefingSummary}`,
+        shouldNotifyHuman: false
+      };
+    }
   }
 
   // 2.1 Lead demonstrou interesse comercial ou pediu preço/tabela/cotação, MAS ainda faltam dados obrigatórios!
@@ -1248,11 +1304,11 @@ async function analyzeHeuristic(
   if (whoIsSpeakingPatterns.some(p => normIncoming.includes(p))) {
     if (profile === 'sergio') {
       return {
-        replyMessage: `Oi! Aqui é da equipe comercial do Sérgio 😊\n\nTrabalhamos com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais. Vocês estão cotando ou repondo estoque aí na ${lead.company_name}?`,
+        replyMessage: `Oi! Aqui é da equipe do Sérgio, direto de Mossoró - RN 😊\n\nFornecemos sal marinho e sal mineral branco de alta pureza (grosso, industrial e pra criação de gado, ensacado ou a granel). Vocês estão cotando ou repondo estoque aí na ${lead.company_name}?`,
         interestLevel: 'low',
         qualificationStatus: 'chatting',
         intent: 'identity_check',
-        notes: `[FRIO · Identificação] Lead perguntou quem fala. Apresentada equipe do Sérgio de forma leve.`,
+        notes: `[FRIO · Identificação] Lead perguntou quem fala. Apresentada equipe do Sérgio (Sal de Mossoró - RN).`,
         shouldNotifyHuman: false
       };
     }
@@ -1299,13 +1355,13 @@ async function analyzeHeuristic(
         : checklist.missingKeys.includes('volume')
           ? `Qual volume aproximado vocês costumam comprar por pedido ou mês na ${lead.company_name}?`
           : checklist.missingKeys.includes('salt_type')
-            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (grosso, industrial, branco/pecuário ou pra sal mineral)?`
+            ? `Qual tipo de sal vocês mais usam aí na ${lead.company_name} (sal marinho, mineral branco pro gado, grosso ou industrial)?`
             : checklist.missingKeys.includes('packaging')
               ? 'Vocês preferem ensacado (25kg/30kg), Big Bag de 1.000kg ou a granel?'
-              : `Posso pedir pro Sérgio enviar a tabela/cotação certinha pra ${lead.company_name} por aqui?`;
+              : `Posso pedir pro Sérgio enviar a tabela/cotação direta de Mossoró pra ${lead.company_name} por aqui?`;
 
       return {
-        replyMessage: `Trabalhamos com sal ensacado (25kg/30kg/50kg), Big Bag de 1.000kg e a granel, com constância na entrega aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
+        replyMessage: `Trabalhamos direto de Mossoró (RN) com sal ensacado (25kg/30kg/50kg), Big Bag de 1.000kg e a granel, com constância na entrega aí pra ${lead.city || 'sua região'}! 😊\n\n${missingPrompt}`,
         interestLevel: 'medium',
         qualificationStatus: 'chatting',
         intent: 'curiosity',
@@ -1713,8 +1769,19 @@ async function callLLM(
           ? `- Disser que NÃO QUER, NÃO TEM INTERESSE, NÃO ATUA NA ÁREA TRABALHISTA/PERÍCIA ou JÁ TEM MÉDICO PERITO/PARCEIRO fixo.`
           : `- Disser que NÃO QUER, NÃO TEM INTERESSE ou JÁ TEM AGÊNCIA/EQUIPE/ALGUÉM que faz isso.`;
 
+    const commercialSkillBlock = buildCommercialPersuasionPromptBlock(
+      activeProfile,
+      lead,
+      combinedIncoming
+    );
+    const locationRuleLine =
+      activeProfile === 'sergio'
+        ? `- DIFERENCIAL DE ORIGEM (SAL DE MOSSORÓ - RN): Nosso sal marinho e sal mineral branco vem direto de Mossoró - RN (maior polo salineiro do Brasil, +95% da produção nacional). Você PODE e DEVE citar essa origem de forma discreta e natural quando agregar valor (pureza, qualidade nutricional pro gado, compra direta sem atravessadores e constância na entrega), sem parecer propaganda exagerada.`
+        : `- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): ${activeProfile === 'gustavo_ecoprev' ? 'O Gustavo e a Ecoclinic ficam' : 'Gustavo é'} de Mossoró - RN e atende o Brasil todo. SÓ mencione Mossoró - RN SE o lead perguntar explicitamente de onde vocês são ou onde ficam.`;
+
     const systemInstruction = `
 ${safeProfilePrompt}
+${commercialSkillBlock}
 
 DADOS DO LEAD ATUAL:
 - Empresa/Fazenda/Escritório: ${lead.company_name}
@@ -1741,8 +1808,8 @@ ESTILO WHATSAPP SOCIAL, CURTO E DIDÁTICO (PRIORIDADE MÁXIMA):
 - ZERO JARGÃO TÉCNICO DESNECESSÁRIO: explique tudo em português simples e didático. NÃO jogue termos pesados como "CID-10/CID-11", "concausalidade", "capacidade laborativa", "dossiê clínico em protocolo único", "papel timbrado oficial", "SEO/GEO", "Generative Engine Optimization" — só mencione se o lead perguntar especificamente por eles.
 
 REGRAS DE VERACIDADE E LOCALIZAÇÃO (RIGOR ABSOLUTO — ZERO ALUCINAÇÃO):
-- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores em R$, descontos, planos, prazos, nomes de clientes, estatísticas ou condições comerciais. Se perguntarem preço antes de completar o checklist, diga naturalmente que o valor varia conforme a necessidade e pergunte o que ainda falta!
-- LOCALIZAÇÃO (MOSSORÓ - RN APENAS SE PERGUNTAREM): Você/${activeProfile === 'sergio' ? 'a empresa' : activeProfile === 'gustavo_ecoprev' ? 'o Gustavo e a Ecoclinic' : 'Gustavo'} é de Mossoró - RN e atende o Brasil todo. SÓ mencione Mossoró - RN SE o lead perguntar explicitamente de onde vocês são ou onde ficam.
+- PROIBIDO INVENTAR QUALQUER INFORMAÇÃO: NUNCA invente preços, valores em R$, descontos, planos, prazos, nomes de clientes, estatísticas inventadas ou condições comerciais. Se perguntarem preço antes de completar o checklist, diga naturalmente que o valor varia conforme a necessidade e pergunte o que ainda falta!
+${locationRuleLine}
 - ANTI-REPETIÇÃO: Leia todo o histórico. NUNCA repita a mensagem inicial nem pergunte algo que já está em "Já identificado na conversa".
 
 RUBRICA INTELIGENTE DE CLASSIFICAÇÃO E QUALIFICAÇÃO (SEGUIR À RISCA):

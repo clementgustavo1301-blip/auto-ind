@@ -114,10 +114,10 @@ CREATE POLICY "Permitir anon" ON public.whatsapp_logs FOR ALL TO anon, authentic
 const HIGH_RESPONSE_TEMPLATES = [
   {
     id: 'salt_direct',
-    tag: 'Sal Direto',
-    title: 'Fornecimento Direto de Sal',
-    preview: '"Fornecimento direto de sal (grosso, industrial, ensacado e a granel)..."',
-    body: '{{saudacao}}, tudo bem? 😊 Trabalho com fornecimento direto de sal (grosso, industrial, ensacado e a granel), com foco em qualidade, constância na entrega e boas condições comerciais.\n\nVi o trabalho da {{empresa}} em {{cidade}} — vocês estão cotando ou repondo estoque nos próximos dias? Se fizer sentido, posso te enviar uma tabela/cotação rápida por aqui mesmo.',
+    tag: 'Sal de Mossoró',
+    title: 'Sal Marinho / Mineral Branco de Mossoró',
+    preview: '"Fornecimento direto de sal marinho e mineral branco de Mossoró (RN)..."',
+    body: '{{saudacao}}, tudo bem? 😊 Trabalho com fornecimento direto de sal marinho e sal mineral branco de Mossoró (RN) — grosso, industrial e para criação de gado, ensacado ou a granel — com alta pureza, qualidade nutricional, constância na entrega e boas condições comerciais.\n\nVi o trabalho da {{empresa}} em {{cidade}} — vocês estão cotando ou repondo estoque nos próximos dias? Se fizer sentido, posso te enviar uma tabela/cotação rápida por aqui mesmo.',
   },
   {
     id: 'curiosity',

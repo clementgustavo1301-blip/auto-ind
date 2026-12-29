@@ -55,6 +55,7 @@ import {
   ECOPREV_URL,
   resolveAutomationProfileId,
 } from '@/lib/automationProfiles';
+import { COMMERCIAL_SKILL_METADATA } from '@/lib/commercialSkill';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { BarrasRankingSvg } from '@/components/charts/PortalCharts';
@@ -1700,6 +1701,34 @@ export function AutomationPanel({
             transition={{ duration: 0.2 }}
             className="overflow-hidden pt-card border-[#b8dec9] p-4 sm:p-5 space-y-4"
           >
+            {/* Skill Comercial Ativa (Persuasão Discreta) */}
+            <div className="rounded-[14px] border border-[#b8dec9] bg-[#f1f8f3] p-3.5 sm:p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-[#0a3d2a] flex items-center gap-1.5">
+                  <Sparkles size={14} className="text-[#0f6b43] shrink-0" />
+                  <span>{COMMERCIAL_SKILL_METADATA.name}</span>
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#0f6b43] border border-[#b8dec9]">
+                  Ativa automaticamente na IA SDR
+                </span>
+              </div>
+              <p className="text-[11px] text-[#2b3a31] leading-relaxed">
+                {activeProfileId === 'sergio'
+                  ? 'Usa de forma sutil e consultiva (máx. 1 argumento por mensagem, sem pressionar) os diferenciais do sal marinho e sal mineral branco direto de Mossoró - RN: maior polo salineiro do Brasil (+95%), altíssima pureza por evaporação solar, alto valor nutricional pro rebanho, constância na entrega e compra direta sem atravessadores.'
+                  : 'Conduz conversas com persuasão discreta e consultiva: responde primeiro a dúvida do contato, encaixa no máximo 1 micro-prova de valor por turno e respeita recusas com elegância.'}
+              </p>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {COMMERCIAL_SKILL_METADATA.principles.slice(0, 4).map((rule) => (
+                  <span
+                    key={rule}
+                    className="text-[10px] bg-white/90 text-[#2b3a31] border border-[#d6e7dd] px-2 py-0.5 rounded-full"
+                  >
+                    ✓ {rule}
+                  </span>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Ranking Adaptativo com Gráfico BarrasRankingSvg + Ver em tabela */}
               <div className="border border-[#e1e8e3] rounded-[14px] p-4 space-y-3 bg-[#f6f9f7]">
